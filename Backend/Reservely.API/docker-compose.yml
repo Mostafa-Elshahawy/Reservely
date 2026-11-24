@@ -2,12 +2,13 @@ services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
-      SA_PASSWORD: "P@ssw0rd123qwe"
+      SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}
       ACCEPT_EULA: "Y"
       MSSQL_PID: "Developer"
     ports:
       - "1434:1433"
     volumes:
-      - sql_data:/var/opt/mssql      
+      - sql_data:/var/opt/mssql
+
 volumes:
-  sql_data:                        
+  sql_data:
