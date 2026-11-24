@@ -1,4 +1,3 @@
-﻿using Newtonsoft.Json;
 using Reserverly.Domain.Exceptions;
 
 namespace Reservely.API.Middlewares;
@@ -11,27 +10,27 @@ public class ErrorHandlingMiddleware(ILogger<ErrorHandlingMiddleware> logger) : 
         {
             await next.Invoke(context);
         }
-        catch(NotFoundException notFound)
+        catch (NotFoundException notFound)
         {
-            context.Response.StatusCode = 404;
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
             await context.Response.WriteAsJsonAsync(new { message = notFound.Message });
-            logger.LogWarning(notFound, notFound.Message);
+            logger.LogWarning(notFound, "{Message}", notFound.Message);
         }
-        catch(ForbidenException forbidenException)
+        catch (ForbidenException forbiddenException)
         {
-            context.Response.StatusCode = 403;
-            await context.Response.WriteAsJsonAsync(new { message = forbidenException.Message });
-            logger.LogWarning(forbidenException, forbidenException.Message);
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { message = forbiddenException.Message });
+            logger.LogWarning(forbiddenException, "{Message}", forbiddenException.Message);
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            logger.LogError(ex, ex.Message);
-            var response = new
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            logger.LogError(exception, "{Message}", exception.Message);
+            await context.Response.WriteAsJsonAsync(new
             {
-                error = ex.Message,
-                statusCode = context.Response.StatusCode = 500
-            };
-            await context.Response.WriteAsync(JsonConvert.SerializeObject(response));
+                error = exception.Message,
+                statusCode = context.Response.StatusCode
+            });
         }
     }
 }

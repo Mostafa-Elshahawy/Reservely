@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Reservely.API.Middlewares;
 using Serilog;
 using System.Text;
@@ -45,7 +45,7 @@ public static class ServiceCollectionExtensions
                 Version = "v1" 
             });
 
-            var SecurityScheme = new OpenApiSecurityScheme
+            var securityScheme = new OpenApiSecurityScheme
             {
                 Name = "Authorization",
                 Description = "Enter 'Bearer {your token}'",
@@ -55,24 +55,17 @@ public static class ServiceCollectionExtensions
                 BearerFormat = "JWT"
             };
 
-            s.AddSecurityDefinition(JwtBearerDefaults.AuthenticationScheme, SecurityScheme);
+            s.AddSecurityDefinition(JwtBearerDefaults.AuthenticationScheme, securityScheme);
 
-            var SecurityRequirement = new OpenApiSecurityRequirement
+            s.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
                 {
-                    new OpenApiSecurityScheme
-                    {
-                        Reference = new OpenApiReference
-                        {
-                            Type = ReferenceType.SecurityScheme,
-                            Id = "Bearer"
-                        }
-                    },
-                   new string[] { }
-            }
-            };
-
-            s.AddSecurityRequirement(SecurityRequirement);
+                    new OpenApiSecuritySchemeReference(
+                        JwtBearerDefaults.AuthenticationScheme,
+                        document),
+                    []
+                }
+            });
 
         });
     }

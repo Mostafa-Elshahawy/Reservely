@@ -4,7 +4,7 @@ A flight reservation system for online booking and managing flight and reservati
 
 **Built with:**
 
-- .NET 10  
+- .NET 10
 - Next.js  
 - SQL Server  
 - Docker  

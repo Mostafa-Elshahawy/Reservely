@@ -16,7 +16,7 @@ public static class ServiceCollectionExtensions
 
         services.AddValidatorsFromAssembly(applicationAssembly).AddFluentValidationAutoValidation();
 
-        services.AddAutoMapper(applicationAssembly);
+        services.AddAutoMapper(_ => { }, applicationAssembly);
 
         services.AddScoped<IUserContext, UserContext>();
 
