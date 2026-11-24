@@ -32,3 +32,5 @@ dotnet user-secrets set "Jwt:Secret" "replace-with-at-least-32-random-characters
 For the optional Compose setup, copy `Backend/Reservely.API/.env.example` to `Backend/Reservely.API/.env` and replace every placeholder locally. `MSSQL_SA_PASSWORD` is required by the Compose file; `.env` is ignored by Git.
 
 Any credential that was previously committed must be treated as compromised and rotated anywhere it was reused outside disposable local development.
+
+AutoMapper 15 and later requires a license key. This portfolio project may use the free Community license only while its owner meets AutoMapper's published eligibility rules. Obtain a valid key and expose it as `AUTOMAPPER_LICENSE_KEY`; never commit it. Any deployment that is not Community-eligible must obtain a commercial license or replace AutoMapper with explicit mapping before release.

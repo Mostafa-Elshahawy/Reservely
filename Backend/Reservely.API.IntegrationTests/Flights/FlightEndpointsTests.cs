@@ -13,10 +13,33 @@ public sealed class FlightEndpointsTests(ReservelyApiFactory factory)
     {
         using var client = factory.CreateClient();
         var cancellationToken = TestContext.Current.CancellationToken;
+        var (departureId, arrivalId) = await factory.GetSeededAirportIdsAsync();
+        var departureTime = DateTime.UtcNow.AddDays(1);
 
-        using var response = await client.PostAsJsonAsync("/api/flight/create", new { }, cancellationToken);
+        using var response = await client.PostAsJsonAsync("/api/flight/create", new
+        {
+            airline = "Test Air",
+            flightNumber = "TA100",
+            departureLounge = 1,
+            arrivalLounge = 2,
+            departureTime,
+            arrivalTime = departureTime.AddHours(2),
+            departureAirportId = departureId,
+            arrivalAirportId = arrivalId,
+            flightClasses = new[]
+            {
+                new
+                {
+                    classType = 0,
+                    totalSeats = 20,
+                    availableSeats = 20,
+                    price = 100m
+                }
+            }
+        }, cancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(0, await factory.CountFlightsAsync());
     }
 
     [Fact]

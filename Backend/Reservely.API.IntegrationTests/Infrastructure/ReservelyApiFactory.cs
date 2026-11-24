@@ -67,6 +67,26 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         }
     }
 
+    public async Task<(int DepartureId, int ArrivalId)> GetSeededAirportIdsAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var airportIds = await dbContext.Airports
+            .OrderBy(airport => airport.Id)
+            .Select(airport => airport.Id)
+            .Take(2)
+            .ToArrayAsync();
+
+        return (airportIds[0], airportIds[1]);
+    }
+
+    public async Task<int> CountFlightsAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        return await dbContext.Flights.CountAsync();
+    }
+
     private static IdentityRole CreateRole(string name) => new(name)
     {
         NormalizedName = name.ToUpperInvariant()
@@ -93,11 +113,11 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         });
     }
 
-    public new async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         _hostClient?.Dispose();
-        base.Dispose();
         _databaseLock.Dispose();
         await _connection.DisposeAsync();
+        await base.DisposeAsync();
     }
 }
