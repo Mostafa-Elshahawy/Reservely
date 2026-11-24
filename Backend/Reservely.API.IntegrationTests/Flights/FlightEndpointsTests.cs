@@ -1,12 +1,24 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Reservely.API.IntegrationTests.Infrastructure;
 
 namespace Reservely.API.IntegrationTests.Flights;
 
 public sealed class FlightEndpointsTests(ReservelyApiFactory factory)
-    : IClassFixture<ReservelyApiFactory>
+    : IClassFixture<ReservelyApiFactory>, IAsyncLifetime
 {
+    [Fact]
+    public async Task CreateFlight_AnonymousRequest_ReturnsUnauthorized()
+    {
+        using var client = factory.CreateClient();
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        using var response = await client.PostAsJsonAsync("/api/flight/create", new { }, cancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Fact]
     public async Task GetAll_AnonymousRequest_ReturnsOk()
     {
@@ -23,4 +35,8 @@ public sealed class FlightEndpointsTests(ReservelyApiFactory factory)
         Assert.False(string.IsNullOrWhiteSpace(body));
         using var _ = JsonDocument.Parse(body);
     }
+
+    public async ValueTask InitializeAsync() => await factory.ResetDatabaseAsync();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

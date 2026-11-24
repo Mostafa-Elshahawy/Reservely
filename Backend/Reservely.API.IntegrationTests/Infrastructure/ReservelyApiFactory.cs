@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
@@ -9,12 +10,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reservely.API;
 using Reservely.Infrastructure.ApplicationContext;
+using Reserverly.Domain.Constants;
+using Reserverly.Domain.Entities;
 
 namespace Reservely.API.IntegrationTests.Infrastructure;
 
 public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SemaphoreSlim _databaseLock = new(1, 1);
     private HttpClient? _hostClient;
 
     public async ValueTask InitializeAsync()
@@ -22,10 +26,51 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         await _connection.OpenAsync();
         _hostClient = CreateClient();
 
-        await using var scope = Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
-        await dbContext.Database.EnsureCreatedAsync();
+        await ResetDatabaseAsync();
     }
+
+    public async Task ResetDatabaseAsync()
+    {
+        await _databaseLock.WaitAsync();
+        try
+        {
+            await using var scope = Services.CreateAsyncScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+
+            await dbContext.Database.EnsureDeletedAsync();
+            await dbContext.Database.EnsureCreatedAsync();
+
+            dbContext.Roles.AddRange(
+                CreateRole(UserRoles.User),
+                CreateRole(UserRoles.Admin));
+            dbContext.Airports.AddRange(
+                new Airport
+                {
+                    Name = "Cairo International Airport",
+                    City = "Cairo",
+                    Country = "Egypt",
+                    Gates = 20
+                },
+                new Airport
+                {
+                    Name = "Heathrow Airport",
+                    City = "London",
+                    Country = "UK",
+                    Gates = 18
+                });
+
+            await dbContext.SaveChangesAsync();
+        }
+        finally
+        {
+            _databaseLock.Release();
+        }
+    }
+
+    private static IdentityRole CreateRole(string name) => new(name)
+    {
+        NormalizedName = name.ToUpperInvariant()
+    };
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -52,6 +97,7 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
     {
         _hostClient?.Dispose();
         base.Dispose();
+        _databaseLock.Dispose();
         await _connection.DisposeAsync();
     }
 }
