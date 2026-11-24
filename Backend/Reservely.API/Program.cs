@@ -31,10 +31,13 @@ public class Program
 
         var app = builder.Build();
 
-        var scope = app.Services.CreateScope();
-        var seeder = scope.ServiceProvider.GetRequiredService<IApplicationSeedingService>();
+        if (!app.Environment.IsEnvironment("Testing"))
+        {
+            using var scope = app.Services.CreateScope();
+            var seeder = scope.ServiceProvider.GetRequiredService<IApplicationSeedingService>();
 
-        await seeder.Seed();
+            await seeder.Seed();
+        }
 
         app.UseMiddleware<ErrorHandlingMiddleware>();
 
