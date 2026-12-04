@@ -1,30 +1,29 @@
-'use client' 
+"use client";
 
-import {ReactNode, createContext, useContext} from 'react'
-import { Dictionary } from '.'
+import { createContext, useContext } from "react";
+import type { ReactNode } from "react";
 
-const DictionaryContext = createContext<Dictionary>({})
+import type { Dictionary } from ".";
 
-export const useDictionary = ()=> {
-    const dictionary = useContext(DictionaryContext) 
+const DictionaryContext = createContext<Dictionary | null>(null);
 
-    if(!dictionary){
-        throw new Error ('useDictionary must be used within a DictionaryProvider')
-    }
+export const useDictionary = (): Dictionary => {
+  const dictionary = useContext(DictionaryContext);
 
-    return dictionary
-}
+  if (!dictionary) {
+    throw new Error("useDictionary must be used within a DictionaryProvider");
+  }
 
-export const DictionaryProvider:React.FC<{
-    dictionary:Dictionary
-    children:ReactNode
-}> = ({dictionary,children})=>{
-    return (
-        <DictionaryContext.Provider value={dictionary}>
-            {children}
-        </DictionaryContext.Provider>
-    )
-}
+  return dictionary;
+};
 
-export default DictionaryContext
+export const DictionaryProvider: React.FC<{
+  dictionary: Dictionary;
+  children: ReactNode;
+}> = ({ dictionary, children }) => (
+  <DictionaryContext.Provider value={dictionary}>
+    {children}
+  </DictionaryContext.Provider>
+);
 
+export default DictionaryContext;
