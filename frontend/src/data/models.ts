@@ -58,7 +58,26 @@ export interface User {
   roles: string[];
 }
 
-export type FlightInput = Omit<Flight, "id" | "createdAt" | "updatedAt">;
+export interface CreateFlightInput {
+  airline: string;
+  flightNumber: string;
+  departureLounge: number;
+  arrivalLounge: number;
+  departureTime: string;
+  arrivalTime: string;
+  departureAirportId: number;
+  arrivalAirportId: number;
+  flightClasses: FlightClass[];
+}
+
+export interface UpdateFlightInput {
+  departureLounge: number;
+  arrivalLounge: number;
+  departureTime: string;
+  arrivalTime: string;
+  status: number;
+  flightClasses: FlightClass[];
+}
 
 export interface ReservationInput {
   flightId: number;

@@ -2,7 +2,7 @@ import { API_BASE_URL } from "../data/services/settings";
 
 export class ApiInstance {
   private readonly baseUrl: string;
-  private readonly defaultHeaders: HeadersInit;
+  private readonly defaultHeaders: Headers;
   private readonly retries: number;
 
   constructor(
@@ -11,7 +11,9 @@ export class ApiInstance {
     retries: number = 3,
   ) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
-    this.defaultHeaders = defaultHeaders || { "Content-Type": "application/json" };
+    this.defaultHeaders = new Headers(
+      defaultHeaders ?? { "Content-Type": "application/json" },
+    );
     this.retries = retries;
   }
 
@@ -25,9 +27,12 @@ export class ApiInstance {
     let response: Response;
 
     try {
+      const headers = new Headers(this.defaultHeaders);
+      new Headers(options.headers).forEach((value, key) => headers.set(key, value));
+
       response = await fetch(url, {
         ...options,
-        headers: { ...this.defaultHeaders, ...options.headers },
+        headers,
       });
     } catch (error) {
       if (retriesLeft > 0) {
@@ -54,7 +59,8 @@ export class ApiInstance {
       return undefined;
     }
 
-    return (await response.json()) as T;
+    const responseText = await response.text();
+    return responseText.trim() ? JSON.parse(responseText) as T : undefined;
   }
 
   async get<T>(endpoint: string, headers?: HeadersInit): Promise<T | undefined> {

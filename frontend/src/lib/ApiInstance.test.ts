@@ -40,6 +40,26 @@ describe("ApiInstance", () => {
     });
   });
 
+  it("merges Headers instances without losing default or request headers", async () => {
+    const fetchStub = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchStub);
+    const api = new ApiInstance(
+      "http://localhost:5185/api",
+      new Headers({ "Content-Type": "application/json", "X-Default": "yes" }),
+      0,
+    );
+
+    await api.get("/flight/all", new Headers({ Authorization: "Bearer token" }));
+
+    const request = fetchStub.mock.calls[0]?.[1];
+    const headers = new Headers(request?.headers);
+    expect(headers.get("content-type")).toBe("application/json");
+    expect(headers.get("x-default")).toBe("yes");
+    expect(headers.get("authorization")).toBe("Bearer token");
+  });
+
   it("returns undefined for a no-content response", async () => {
     vi.stubGlobal(
       "fetch",
@@ -48,6 +68,16 @@ describe("ApiInstance", () => {
     const api = new ApiInstance("http://localhost:5185/api", undefined, 0);
 
     await expect(api.delete("/flight/1")).resolves.toBeUndefined();
+  });
+
+  it("returns undefined for a successful response with an empty body", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 201 })),
+    );
+    const api = new ApiInstance("http://localhost:5185/api", undefined, 0);
+
+    await expect(api.post("/flight/create", {})).resolves.toBeUndefined();
   });
 
   it("does not retry a client error", async () => {

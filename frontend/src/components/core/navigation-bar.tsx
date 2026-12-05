@@ -1,12 +1,17 @@
 'use client'
 
 import { useDictionary } from '@/i18n/context'
+import { getNavigationLinks } from '@/components/core/navigation'
 import { Menu, X, Plane, Phone } from 'lucide-react'
 import Link from 'next/link'
+import { useParams } from 'next/navigation'
 import { useState } from 'react'
 
 export default function NavigationBar() {
   const dictionary = useDictionary()
+  const params = useParams<{lang: string}>()
+  const locale = params.lang === 'ar' ? 'ar' : 'en'
+  const links = getNavigationLinks(locale)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
   const toggleMenu = () => {
@@ -25,16 +30,16 @@ export default function NavigationBar() {
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center space-x-8">
-            <Link href="/" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+            <Link href={links.home} className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
               {dictionary.navigation.home}
             </Link>
-            <Link href="/destinations" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+            <Link href={links.destinations} className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
               {dictionary.navigation.destinations}
             </Link>
-            <Link href="/about" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+            <Link href={links.about} className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
               {dictionary.navigation.about}
             </Link>
-            <Link href="/contact" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+            <Link href={links.contact} className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
               {dictionary.navigation.contact}
             </Link>
             <div className="flex items-center space-x-4">
@@ -60,16 +65,16 @@ export default function NavigationBar() {
         {isMenuOpen && (
           <div className="md:hidden py-4 border-t border-gray-200">
             <div className="flex flex-col space-y-4">
-              <Link href="/" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+              <Link href={links.home} className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
                 {dictionary.navigation.home}
               </Link>
-              <Link href="/destinations" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+              <Link href={links.destinations} className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
                 {dictionary.navigation.destinations}
               </Link>
-              <Link href="/about" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+              <Link href={links.about} className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
                 {dictionary.navigation.about}
               </Link>
-              <Link href="/contact" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+              <Link href={links.contact} className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
                 {dictionary.navigation.contact}
               </Link>
               <div className="flex items-center text-gray-600 pt-2">

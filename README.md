@@ -40,11 +40,11 @@ AutoMapper 15 and later requires a license key. This portfolio project may use t
 Use Node.js 24 and pnpm 10, then run the complete frontend gate from the repository root:
 
 ```powershell
-pnpm --dir frontend install --frozen-lockfile
-pnpm --dir frontend typecheck
-pnpm --dir frontend lint
-pnpm --dir frontend test
-pnpm --dir frontend build
+pnpm --dir frontend install --frozen-lockfile &&
+pnpm --dir frontend typecheck &&
+pnpm --dir frontend lint &&
+pnpm --dir frontend test &&
+pnpm --dir frontend build &&
 pnpm --dir frontend audit:prod
 ```
 
