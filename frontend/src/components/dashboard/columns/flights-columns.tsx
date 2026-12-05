@@ -1,42 +1,15 @@
-"use client" 
+"use client";
 
-import {ColumnDef} from '@tanstack/react-table'
+import type { ColumnDef } from "@tanstack/react-table";
 
-export type Flight = {
-    id: number
-    airline: string
-    flightNumber: string
-    status: string
-    duration: string
-    departureLounge: number
-    arrivalLounge: number
-    departureTime: Date
-    arrivalTime: Date
-    departureAirport: string
-    arrivalAirport: string
-    departureCity: string
-    departureCountry: string
-    arrivalCity: string
-    arrivalCountry: string
-    flightClasses: {
-        classType: number
-        totalSeats: number
-        availableSeats: number
-        price: number
-      }[]
-}
+import type { Flight } from "@/data/models";
 
-export const columns:ColumnDef<Flight>[] = [
-    {
-        accessorKey: 'status',
-        header: 'Status',
-    },
-    {
-        accessorKey: 'email',
-        header: 'Email',
-    },
-    {
-        accessorKey: 'amount',
-        header: 'Amount',
-    },
-]
+export type { Flight } from "@/data/models";
+
+export const columns: ColumnDef<Flight>[] = [
+  { accessorKey: "flightNumber", header: "Flight" },
+  { accessorKey: "airline", header: "Airline" },
+  { accessorKey: "departureCity", header: "From" },
+  { accessorKey: "arrivalCity", header: "To" },
+  { accessorKey: "status", header: "Status" },
+];

@@ -2,6 +2,7 @@
 
 import { useDictionary } from '@/i18n/context'
 import { Heart, Shield, Star } from 'lucide-react'
+import Image from 'next/image'
 
 export default function AboutStory() {
   const dictionary = useDictionary()
@@ -59,9 +60,11 @@ export default function AboutStory() {
           </div>
           
           <div className="relative">
-            <img 
+            <Image
               src="https://images.unsplash.com/photo-1551836022-deb4988cc6c0?w=600&h=400&fit=crop" 
               alt="Travel team"
+              width={600}
+              height={400}
               className="rounded-xl shadow-2xl"
             />
             <div className="absolute -bottom-6 -left-6 bg-blue-600 text-white p-6 rounded-xl">

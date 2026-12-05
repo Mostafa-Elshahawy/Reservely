@@ -1,7 +1,7 @@
 'use client'
 
 import { useDictionary } from '@/i18n/context'
-import { Globe, Users, Award, MapPin } from 'lucide-react'
+import { Globe, Users, Award } from 'lucide-react'
 
 export default function AboutHero() {
   const dictionary = useDictionary()

@@ -1,10 +1,10 @@
-import {Bar,BarChart} from 'recharts'
+import {BarChart} from 'recharts'
 
 import {ChartConfig,ChartContainer} from '@/components/ui/chart'
 
 interface Props {
     config: ChartConfig
-    data: any[]
+    data: Array<Record<string, string | number | null>>
 
 }
 export default function DashboardBarChart({config, data}:Props){

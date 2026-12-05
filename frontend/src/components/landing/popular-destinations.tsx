@@ -2,6 +2,7 @@
 
 import { useDictionary } from '@/i18n/context'
 import { MapPin, Plane } from 'lucide-react'
+import Image from 'next/image'
 
 export default function PopularDestinations() {
   const dictionary  = useDictionary()
@@ -55,9 +56,11 @@ export default function PopularDestinations() {
           {destinations.map((destination, index) => (
             <div key={index} className="bg-white rounded-xl overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-300 transform hover:scale-105 cursor-pointer">
               <div className="relative">
-                <img 
+                <Image
                   src={destination.image} 
                   alt={destination.name}
+                  width={500}
+                  height={300}
                   className="w-full h-48 object-cover"
                 />
                 <div className="absolute top-4 right-4 bg-white px-3 py-1 rounded-full text-sm font-semibold text-blue-600">

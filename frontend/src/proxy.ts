@@ -2,7 +2,7 @@ import {getLocale, isUrlMissingLocale, localizedRedirect} from '@/i18n/utils'
 import type {NextRequest} from 'next/server'
 import {NextResponse} from 'next/server'
 
-export default async function middleware(request: NextRequest) {
+export default async function proxy(request: NextRequest) {
   const locale = await getLocale(request)
 
   const pathname = request.nextUrl.pathname

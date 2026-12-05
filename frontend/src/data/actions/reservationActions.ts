@@ -1,28 +1,19 @@
-'use server'
-import {api} from '@/lib/ApiInstance'
+"use server";
 
-export const getReservations = async ()=>{
-    const reservations = await api.get("/reservations")
-    return reservations
-}
+import { api } from "@/lib/ApiInstance";
+import type { Reservation, ReservationInput } from "@/data/models";
 
-export const getreservation = async (id:string)=>{
-    const reservation = await api.get(`/reservations/${id}`)
-    return reservation
-}
+export const getReservations = async () =>
+  api.get<Reservation[]>("/reservations");
 
-export const createreservation = async (reservation:any)=>{
-    const newReservation = await api.post("/reservations",reservation)
-    return newReservation
-}
+export const getReservation = async (id: string) =>
+  api.get<Reservation>(`/reservations/${id}`);
 
-export const updatereservation = async (id:string,reservation:any)=>{
-    const updatedReservation = await api.put(`/reservations/${id}`,reservation)
-    return updatedReservation
-}
+export const createReservation = async (reservation: ReservationInput) =>
+  api.post<Reservation, ReservationInput>("/reservations", reservation);
 
-export const deletereservation = async (id:string)=>{
-    const deletedReservation = await api.delete(`/reservations/${id}`)
-    return deletedReservation
-}
+export const updateReservation = async (id: string, reservation: ReservationInput) =>
+  api.put<Reservation, ReservationInput>(`/reservations/${id}`, reservation);
 
+export const deleteReservation = async (id: string) =>
+  api.delete<void>(`/reservations/${id}`);

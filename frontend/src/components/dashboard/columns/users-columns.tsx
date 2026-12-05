@@ -1,25 +1,13 @@
-"use client" 
+"use client";
 
-import {ColumnDef} from '@tanstack/react-table'
+import type { ColumnDef } from "@tanstack/react-table";
 
-export type User = {
-    id: string 
-    amount: number 
-    status: 'pending' | 'processing' | 'success' | 'failed'
-    email: string
-}
+import type { User } from "@/data/models";
 
-export const columns:ColumnDef<User>[] = [
-    {
-        accessorKey: 'status',
-        header: 'Status',
-    },
-    {
-        accessorKey: 'email',
-        header: 'Email',
-    },
-    {
-        accessorKey: 'amount',
-        header: 'Amount',
-    },
-]
+export type { User } from "@/data/models";
+
+export const columns: ColumnDef<User>[] = [
+  { accessorKey: "fullName", header: "Name" },
+  { accessorKey: "email", header: "Email" },
+  { accessorKey: "roles", header: "Roles" },
+];

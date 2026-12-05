@@ -2,6 +2,7 @@
 
 import { useDictionary } from '@/i18n/context'
 import { Linkedin, Twitter, Mail } from 'lucide-react'
+import Image from 'next/image'
 
 export default function TeamSection() {
   const dictionary = useDictionary()
@@ -48,9 +49,11 @@ export default function TeamSection() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
           {teamMembers.map((member, index) => (
             <div key={index} className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-2xl transition-all duration-300 transform hover:scale-105">
-              <img 
+              <Image
                 src={member.image} 
                 alt={member.name}
+                width={300}
+                height={300}
                 className="w-full h-64 object-cover"
               />
               <div className="p-6">

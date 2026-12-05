@@ -3,6 +3,7 @@
 import { useDictionary } from '@/i18n/context'
 import { Send, User, Mail, Phone, MessageSquare, Clock } from 'lucide-react'
 import { useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 
 export default function ContactForm() {
   const dictionary = useDictionary()
@@ -14,14 +15,14 @@ export default function ContactForm() {
     message: ''
   })
 
-  const handleChange = (e: { target: { name: any; value: any } }) => {
+  const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData({
       ...formData,
       [e.target.name]: e.target.value
     })
   }
 
-  const handleSubmit = (e: { preventDefault: () => void }) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     // Handle form submission here
     console.log('Form submitted:', formData)

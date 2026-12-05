@@ -1,28 +1,17 @@
-'use server'
-import {api} from '@/lib/ApiInstance'
+"use server";
 
-export const getFlights = async ()=>{
-    const flights = await api.get("/flight/all")
-    return flights
-}
+import { api } from "@/lib/ApiInstance";
+import type { Flight, FlightInput, PagedResult } from "@/data/models";
 
-export const getFlight = async (id:string)=>{
-    const flight = await api.get(`/flights/${id}`)
-    return flight
-}
+export const getFlights = async () => api.get<PagedResult<Flight>>("/flight/all");
 
-export const createFlight = async (flight:any)=>{
-    const newFlight = await api.post("/flights",flight)
-    return newFlight
-}
+export const getFlight = async (id: string) => api.get<Flight>(`/flights/${id}`);
 
-export const updateFlight = async (id:string,flight:any)=>{
-    const updatedFlight = await api.put(`/flights/${id}`,flight)
-    return updatedFlight
-}
+export const createFlight = async (flight: FlightInput) =>
+  api.post<Flight, FlightInput>("/flights", flight);
 
-export const deleteFlight = async (id:string)=>{
-    const deletedFlight = await api.delete(`/flights/${id}`)
-    return deletedFlight
-}
+export const updateFlight = async (id: string, flight: FlightInput) =>
+  api.put<Flight, FlightInput>(`/flights/${id}`, flight);
 
+export const deleteFlight = async (id: string) =>
+  api.delete<void>(`/flights/${id}`);

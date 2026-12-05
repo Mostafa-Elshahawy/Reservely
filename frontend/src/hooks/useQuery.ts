@@ -8,7 +8,7 @@ interface QueryOptions<T> {
     staleTime? : number
 }
 
-const cache = new Map<string, {data:any; timestamp:number}>()
+const cache = new Map<string, {data:unknown; timestamp:number}>()
 
 export const useQuery = <T>({queryKey, queryFn, enabled = true, staleTime= 5000}:QueryOptions<T>)=>{
     const [data, setData] = useState<T | null>(null)
@@ -24,7 +24,7 @@ export const useQuery = <T>({queryKey, queryFn, enabled = true, staleTime= 5000}
             try{
                 const cachedData = cache.get(queryKey)
                 if(cachedData && Date.now() - cachedData.timestamp < staleTime){
-                    setData(cachedData.data)
+                    setData(cachedData.data as T)
                     setIsLoading(false)
                     return
                 }

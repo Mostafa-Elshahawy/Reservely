@@ -1,7 +1,8 @@
 'use client'
 
 import { useDictionary } from '@/i18n/context'
-import { Menu, X, Plane, Phone, Mail } from 'lucide-react'
+import { Menu, X, Plane, Phone } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 
 export default function NavigationBar() {
@@ -24,18 +25,18 @@ export default function NavigationBar() {
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center space-x-8">
-            <a href="/" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+            <Link href="/" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
               {dictionary.navigation.home}
-            </a>
-            <a href="/destinations" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+            </Link>
+            <Link href="/destinations" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
               {dictionary.navigation.destinations}
-            </a>
-            <a href="/about" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+            </Link>
+            <Link href="/about" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
               {dictionary.navigation.about}
-            </a>
-            <a href="/contact" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+            </Link>
+            <Link href="/contact" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
               {dictionary.navigation.contact}
-            </a>
+            </Link>
             <div className="flex items-center space-x-4">
               <div className="flex items-center text-gray-600">
                 <Phone className="w-4 h-4 mr-1" />
@@ -59,18 +60,18 @@ export default function NavigationBar() {
         {isMenuOpen && (
           <div className="md:hidden py-4 border-t border-gray-200">
             <div className="flex flex-col space-y-4">
-              <a href="/" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+              <Link href="/" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
                 {dictionary.navigation.home}
-              </a>
-              <a href="/destinations" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+              </Link>
+              <Link href="/destinations" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
                 {dictionary.navigation.destinations}
-              </a>
-              <a href="/about" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+              </Link>
+              <Link href="/about" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
                 {dictionary.navigation.about}
-              </a>
-              <a href="/contact" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
+              </Link>
+              <Link href="/contact" className="text-gray-700 hover:text-blue-600 transition-colors duration-300 font-medium">
                 {dictionary.navigation.contact}
-              </a>
+              </Link>
               <div className="flex items-center text-gray-600 pt-2">
                 <Phone className="w-4 h-4 mr-1" />
                 <span className="text-sm">+1 (555) 123-4567</span>

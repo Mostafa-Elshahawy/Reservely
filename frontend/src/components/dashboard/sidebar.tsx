@@ -1,16 +1,10 @@
 'use client'
-import {useState, useEffect} from 'react'
+import {useState} from 'react'
 import { useRouter } from 'next/navigation'
 import { useDictionary } from '@/i18n/context'
 import { Moon, Sun, Languages, Menu, Plane, Users, TicketsPlane } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import {Button} from '@/components/ui/button'
-
-type NavLink = {
-    icon:React.ReactNode 
-    text:string 
-    href:string 
-}
 
 export default function Sidebar(){
     const [isExpanded, setIsExpanded] = useState(false)

@@ -1,39 +1,54 @@
-import {Dictionary, getDictionary} from '.'
-import {i18n} from '@/i18n/config'
-import { DictionaryProvider } from '@/i18n/context'
+import type { ComponentType, ReactNode } from "react";
 
-export default function withPageDictionary<P extends {
-    dictionary:Dictionary
-    params: Promise<any>
-    searchParams:Promise<any>
-}>(Component:React.ComponentType<P>){
-    return async function WithDictionary(props: Omit<P, 'dictionary'>){
-        const dictionary = await getDictionary(
-            (await props.params)?.lang || i18n.defaultLocale
-        )
+import { DictionaryProvider } from "@/i18n/context";
+import type { Locale } from "@/i18n/config";
+import { i18n } from "@/i18n/config";
+import type { Dictionary } from ".";
+import { getDictionary } from ".";
 
-        return (
-            <DictionaryProvider dictionary={dictionary}>
-                <Component {...(props as P)} dictionary={dictionary}/>
-            </DictionaryProvider>
-        )
-    }
+type RouteParams = Record<string, string | string[] | undefined> & {
+  lang?: Locale;
+};
+
+type SearchParams = Record<string, string | string[] | undefined>;
+type DictionaryProps = { dictionary: Dictionary };
+
+interface PageRouteProps {
+  params: Promise<RouteParams>;
+  searchParams?: Promise<SearchParams>;
 }
 
-export function withLayoutDictionary<P extends {
-    dictionary:Dictionary 
-    params:Promise<any> 
-    children:Promise<any>
-}>(Component:React.ComponentType<P>){
-    return async function withDictionary(props:Omit<P, 'dictionary'>){
-        const dictionary = await getDictionary( 
-            (await props.params)?.lang || i18n.defaultLocale
-        )
+interface LayoutRouteProps {
+  params: Promise<RouteParams>;
+  children: ReactNode;
+}
 
-        return (
-            <DictionaryProvider dictionary={dictionary}>
-                <Component {...(props as P)} dictionary={dictionary}/>
-            </DictionaryProvider>
-        )
-    }
+export default function withPageDictionary<P extends object>(
+  Component: ComponentType<P & DictionaryProps>,
+) {
+  return async function WithDictionary(props: P & PageRouteProps) {
+    const { lang = i18n.defaultLocale } = await props.params;
+    const dictionary = await getDictionary(lang);
+
+    return (
+      <DictionaryProvider dictionary={dictionary}>
+        <Component {...props} dictionary={dictionary} />
+      </DictionaryProvider>
+    );
+  };
+}
+
+export function withLayoutDictionary<P extends object>(
+  Component: ComponentType<P & DictionaryProps>,
+) {
+  return async function WithDictionary(props: P & LayoutRouteProps) {
+    const { lang = i18n.defaultLocale } = await props.params;
+    const dictionary = await getDictionary(lang);
+
+    return (
+      <DictionaryProvider dictionary={dictionary}>
+        <Component {...props} dictionary={dictionary} />
+      </DictionaryProvider>
+    );
+  };
 }

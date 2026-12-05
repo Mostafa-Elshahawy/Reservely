@@ -1,6 +1,5 @@
 import {Dictionary} from '@/i18n'
 import withPageDictionary from '@/i18n/hoc'
-import DashboardBarChart from '@/components/dashboard/dashboard-barchart'
 import Sidebar from '@/components/dashboard/sidebar'
 import StatisticCard from '@/components/dashboard/statisic-card'
 

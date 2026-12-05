@@ -1,28 +1,16 @@
-'use server'
-import {api} from '@/lib/ApiInstance'
+"use server";
 
-export const getUsers = async ()=>{
-    const users = await api.get("/users")
-    return users
-}
+import { api } from "@/lib/ApiInstance";
+import type { User, UserInput } from "@/data/models";
 
-export const getUser = async (id:string)=>{
-    const user = await api.get(`/users/${id}`)
-    return user
-}
+export const getUsers = async () => api.get<User[]>("/users");
 
-export const createUser = async (user:any)=>{
-    const newUser = await api.post("/users",user)
-    return newUser
-}
+export const getUser = async (id: string) => api.get<User>(`/users/${id}`);
 
-export const updateUser = async (id:string,user:any)=>{
-    const updatedUser = await api.put(`/users/${id}`,user)
-    return updatedUser
-}
+export const createUser = async (user: UserInput) =>
+  api.post<User, UserInput>("/users", user);
 
-export const deleteUser = async (id:string)=>{
-    const deletedUser = await api.delete(`/users/${id}`)
-    return deletedUser
-}
+export const updateUser = async (id: string, user: UserInput) =>
+  api.put<User, UserInput>(`/users/${id}`, user);
 
+export const deleteUser = async (id: string) => api.delete<void>(`/users/${id}`);
