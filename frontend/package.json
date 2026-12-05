@@ -12,7 +12,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "audit:prod": "pnpm audit --prod --audit-level=high"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
@@ -38,7 +39,6 @@
     "recharts": "^2.15.1",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.0.1",
-    "tailwindcss-animate": "^1.0.7",
     "zustand": "^5.0.3"
   },
   "devDependencies": {
@@ -50,10 +50,14 @@
     "eslint-config-next": "16.4.6",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
+    "tailwindcss-animate": "^1.0.7",
     "typescript": "^5",
     "vitest": "5.1.2"
   },
-  "overrides": {
-    "react-is": "^19.0.0-rc-69d4b800-20241021"
+  "pnpm": {
+    "overrides": {
+      "lodash": "^4.18.1",
+      "react-is": "^19.0.0-rc-69d4b800-20241021"
+    }
   }
 }

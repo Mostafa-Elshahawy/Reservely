@@ -34,3 +34,16 @@ For the optional Compose setup, copy `Backend/Reservely.API/.env.example` to `Ba
 Any credential that was previously committed must be treated as compromised and rotated anywhere it was reused outside disposable local development.
 
 AutoMapper 15 and later requires a license key. This portfolio project may use the free Community license only while its owner meets AutoMapper's published eligibility rules. Obtain a valid key and expose it as `AUTOMAPPER_LICENSE_KEY`; never commit it. Any deployment that is not Community-eligible must obtain a commercial license or replace AutoMapper with explicit mapping before release.
+
+## Frontend verification
+
+Use Node.js 24 and pnpm 10, then run the complete frontend gate from the repository root:
+
+```powershell
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend typecheck
+pnpm --dir frontend lint
+pnpm --dir frontend test
+pnpm --dir frontend build
+pnpm --dir frontend audit:prod
+```
