@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up .NET from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore backend
+        run: dotnet restore Backend/Reservely.API/Reservely.API.sln
+
+      - name: Build backend
+        run: dotnet build Backend/Reservely.API/Reservely.API.sln --no-restore
+
+      - name: Test backend
+        run: >-
+          dotnet test Backend/Reservely.API/Reservely.API.sln
+          --no-build
+          --collect:"XPlat Code Coverage"
+          --logger "trx;LogFileName=backend-tests.trx"
+          --results-directory TestResults
+
+      - name: Audit backend dependencies
+        run: >-
+          dotnet list Backend/Reservely.API/Reservely.API.csproj package
+          --vulnerable
+          --include-transitive
+
+      - name: Upload backend test results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: backend-test-results
+          path: |
+            TestResults/**/*.trx
+            TestResults/**/coverage.cobertura.xml
+          if-no-files-found: warn
+          retention-days: 7
