@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getApiBaseUrl } from "./settings";
+import { getApiBaseUrl, resolveApiBaseUrl } from "./settings";
 
 describe("getApiBaseUrl", () => {
   it.each([undefined, "", "   "])(
@@ -25,6 +25,28 @@ describe("getApiBaseUrl", () => {
   it("rejects an invalid URL", () => {
     expect(() => getApiBaseUrl("reservely-api")).toThrow(
       "Invalid API base URL",
+    );
+  });
+});
+
+describe("resolveApiBaseUrl", () => {
+  it("prefers the container-internal API URL for server-side requests", () => {
+    expect(
+      resolveApiBaseUrl(
+        "http://backend:8080/api/",
+        "http://localhost:5185/api",
+      ),
+    ).toBe("http://backend:8080/api");
+  });
+
+  it("uses the public API URL outside containers", () => {
+    expect(resolveApiBaseUrl(undefined, "https://api.reservely.test/api/"))
+      .toBe("https://api.reservely.test/api");
+  });
+
+  it("uses the local API URL when neither environment variable is set", () => {
+    expect(resolveApiBaseUrl(undefined, undefined)).toBe(
+      "http://localhost:5185/api",
     );
   });
 });

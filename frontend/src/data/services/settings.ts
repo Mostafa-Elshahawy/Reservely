@@ -12,6 +12,14 @@ export function getApiBaseUrl(value?: string): string {
   return candidate.replace(/\/+$/, "");
 }
 
-export const API_BASE_URL = getApiBaseUrl(
+export function resolveApiBaseUrl(
+  internalValue?: string,
+  publicValue?: string,
+): string {
+  return getApiBaseUrl(internalValue?.trim() || publicValue);
+}
+
+export const API_BASE_URL = resolveApiBaseUrl(
+  process.env.INTERNAL_API_BASE_URL,
   process.env.NEXT_PUBLIC_API_BASE_URL,
 );
