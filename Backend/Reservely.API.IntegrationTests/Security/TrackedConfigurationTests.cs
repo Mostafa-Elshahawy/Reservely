@@ -30,16 +30,14 @@ public sealed class TrackedConfigurationTests
     {
         var path = Path.Combine(
             RepositoryRoot,
-            "Backend",
-            "Reservely.API",
-            "docker-compose.yml");
+            "compose.yml");
         var compose = File.ReadAllText(path);
         var passwordLine = compose.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .Single(line => line.TrimStart().StartsWith("SA_PASSWORD:", StringComparison.Ordinal));
+            .Single(line => line.TrimStart().StartsWith("MSSQL_SA_PASSWORD:", StringComparison.Ordinal));
         var configuredValue = passwordLine.Split(':', 2)[1].Trim();
 
-        Assert.Contains("${MSSQL_SA_PASSWORD", compose, StringComparison.Ordinal);
-        Assert.StartsWith("${MSSQL_SA_PASSWORD", configuredValue, StringComparison.Ordinal);
+        Assert.Contains("${MSSQL_SA_PASSWORD:?", compose, StringComparison.Ordinal);
+        Assert.StartsWith("${MSSQL_SA_PASSWORD:?", configuredValue, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -47,8 +45,6 @@ public sealed class TrackedConfigurationTests
     {
         var path = Path.Combine(
             RepositoryRoot,
-            "Backend",
-            "Reservely.API",
             ".env.example");
         var values = File.ReadAllLines(path)
             .Where(line => !string.IsNullOrWhiteSpace(line) && !line.TrimStart().StartsWith('#'))
@@ -56,10 +52,11 @@ public sealed class TrackedConfigurationTests
             .ToDictionary(parts => parts[0], parts => parts[1]);
 
         Assert.Contains("MSSQL_SA_PASSWORD", values.Keys);
-        Assert.Contains("ConnectionStrings__ReservelyDB", values.Keys);
-        Assert.Contains("Jwt__Secret", values.Keys);
-        Assert.All(values.Values, value =>
-            Assert.Contains("replace", value, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("JWT_SECRET", values.Keys);
+        Assert.Contains("NEXT_PUBLIC_API_BASE_URL", values.Keys);
+        Assert.Contains("replace", values["MSSQL_SA_PASSWORD"], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("replace", values["JWT_SECRET"], StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("http://localhost:5185/api", values["NEXT_PUBLIC_API_BASE_URL"]);
     }
 
     private static string FindRepositoryRoot()
