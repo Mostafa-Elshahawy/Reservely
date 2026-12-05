@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated build, dependency, test-result, and local agent artifacts"
+paths = [
+  '''(^|/)(bin|obj|node_modules|\.next|TestResults|\.superpowers)(/|$)''',
+]

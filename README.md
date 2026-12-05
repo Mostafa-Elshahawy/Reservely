@@ -47,3 +47,9 @@ pnpm --dir frontend test
 pnpm --dir frontend build
 pnpm --dir frontend audit:prod
 ```
+
+## Secret-scanning scope
+
+CI runs a redacted Gitleaks scan against the checked-out current repository content for every pull request and push to `main`. It intentionally does not rescan or rewrite untouched Git history, and `.gitleaks.toml` excludes generated build, dependency, test-result, and local agent artifacts only.
+
+Any value that was previously committed and reused outside disposable local development must still be rotated in its external system and confirmed separately; a green current-content scan cannot revoke an exposed credential.
