@@ -20,20 +20,45 @@ A flight reservation system for online booking and managing flight and reservati
   - Seat configurations
   - Travel classes with dynamic pricing options
 
-## Local backend configuration
+## Running the application
 
-Tracked configuration intentionally contains no database password or JWT signing secret. From the repository root, set development values in .NET user-secrets:
+### Run the complete application with Compose
+
+The repository-root [compose.yml](compose.yml) is the canonical local application stack. It currently runs SQL Server, the ASP.NET Core backend, and the Next.js frontend; future services will be added to this same file.
+
+Create your ignored runtime environment file and replace both required placeholder values:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then build and start the complete application from the repository root:
+
+```powershell
+docker compose up --build
+```
+
+Open:
+
+- Frontend: `http://localhost:3000`
+- Backend API: `http://localhost:5185`
+- Swagger: `http://localhost:5185/swagger/index.html`
+- SQL Server: `localhost,1434`
+
+After changing application code, run `docker compose up --build` again to rebuild the affected images. Use `docker compose logs --follow backend frontend` to follow application logs and `docker compose down` to stop the stack. The `sql_data` volume preserves the database between runs; `docker compose down --volumes` also deletes that development data.
+
+### Run the backend outside Compose
+
+Tracked configuration intentionally contains no database password or JWT signing secret. To run the backend directly, set development values in .NET user-secrets:
 
 ```powershell
 dotnet user-secrets set "ConnectionStrings:ReservelyDB" "replace-with-your-local-connection-string" --project Backend/Reservely.API
 dotnet user-secrets set "Jwt:Secret" "replace-with-at-least-32-random-characters" --project Backend/Reservely.API
 ```
 
-For the optional Compose setup, copy `Backend/Reservely.API/.env.example` to `Backend/Reservely.API/.env` and replace every placeholder locally. `MSSQL_SA_PASSWORD` is required by the Compose file; `.env` is ignored by Git.
-
 Any credential that was previously committed must be treated as compromised and rotated anywhere it was reused outside disposable local development.
 
-AutoMapper 15 and later requires a license key. This portfolio project may use the free Community license only while its owner meets AutoMapper's published eligibility rules. Obtain a valid key and expose it as `AUTOMAPPER_LICENSE_KEY`; never commit it. Any deployment that is not Community-eligible must obtain a commercial license or replace AutoMapper with explicit mapping before release.
+AutoMapper 15 and later requires a license key. This portfolio project may use the free Community license only while its owner meets AutoMapper's published eligibility rules. Obtain a valid key and expose it as `AUTOMAPPER_LICENSE_KEY` in the root `.env` or your shell; never commit it. Any deployment that is not Community-eligible must obtain a commercial license or replace AutoMapper with explicit mapping before release.
 
 ## Frontend verification
 
