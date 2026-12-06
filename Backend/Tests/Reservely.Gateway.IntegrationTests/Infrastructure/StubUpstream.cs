@@ -1,0 +1,68 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Reservely.Gateway.IntegrationTests.Infrastructure;
+
+public sealed class StubUpstream : IAsyncDisposable
+{
+    private readonly WebApplication _application;
+    private int _requestCount;
+
+    private StubUpstream(WebApplication application, Uri baseAddress)
+    {
+        _application = application;
+        BaseAddress = baseAddress;
+    }
+
+    public Uri BaseAddress { get; }
+
+    public int RequestCount => Volatile.Read(ref _requestCount);
+
+    public static async Task<StubUpstream> StartAsync(CancellationToken cancellationToken)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = Environments.Development
+        });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+
+        var application = builder.Build();
+        StubUpstream? upstream = null;
+
+        application.Map("/{**path}", async context =>
+        {
+            Interlocked.Increment(ref upstream!._requestCount);
+            await context.Response.WriteAsJsonAsync(new UpstreamRequest(
+                context.Request.Method,
+                context.Request.Path.Value ?? string.Empty,
+                context.Request.QueryString.Value ?? string.Empty),
+                cancellationToken: context.RequestAborted);
+        });
+
+        await application.StartAsync(cancellationToken);
+
+        var addresses = application.Services
+            .GetRequiredService<IServer>()
+            .Features
+            .Get<IServerAddressesFeature>()
+            ?.Addresses;
+        var address = addresses?.Single()
+            ?? throw new InvalidOperationException("The upstream server did not publish an address.");
+
+        upstream = new StubUpstream(application, new Uri(address));
+        return upstream;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _application.StopAsync();
+        await _application.DisposeAsync();
+    }
+}
+
+public sealed record UpstreamRequest(string Method, string Path, string QueryString);

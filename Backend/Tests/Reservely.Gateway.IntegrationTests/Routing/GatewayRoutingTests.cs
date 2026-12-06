@@ -1,0 +1,42 @@
+using System.Net;
+using System.Net.Http.Json;
+using Reservely.Gateway.IntegrationTests.Infrastructure;
+
+namespace Reservely.Gateway.IntegrationTests.Routing;
+
+public sealed class GatewayRoutingTests
+{
+    [Fact]
+    public async Task ProxiesKnownRouteToConfiguredCluster()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var upstream = await StubUpstream.StartAsync(cancellationToken);
+        await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(
+            "/api/flight/all?pageNumber=2&pageSize=5",
+            cancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var request = await response.Content.ReadFromJsonAsync<UpstreamRequest>(cancellationToken);
+        Assert.NotNull(request);
+        Assert.Equal("GET", request.Method);
+        Assert.Equal("/api/flight/all", request.Path);
+        Assert.Equal("?pageNumber=2&pageSize=5", request.QueryString);
+    }
+
+    [Fact]
+    public async Task RejectsUnknownRoute()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var upstream = await StubUpstream.StartAsync(cancellationToken);
+        await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/not-routed", cancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(0, upstream.RequestCount);
+    }
+}
