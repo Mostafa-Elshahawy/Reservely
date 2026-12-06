@@ -40,7 +40,8 @@ public sealed class StubUpstream : IAsyncDisposable
             await context.Response.WriteAsJsonAsync(new UpstreamRequest(
                 context.Request.Method,
                 context.Request.Path.Value ?? string.Empty,
-                context.Request.QueryString.Value ?? string.Empty),
+                context.Request.QueryString.Value ?? string.Empty,
+                context.Request.Headers["X-Correlation-ID"].ToString()),
                 cancellationToken: context.RequestAborted);
         });
 
@@ -65,4 +66,8 @@ public sealed class StubUpstream : IAsyncDisposable
     }
 }
 
-public sealed record UpstreamRequest(string Method, string Path, string QueryString);
+public sealed record UpstreamRequest(
+    string Method,
+    string Path,
+    string QueryString,
+    string CorrelationId);
