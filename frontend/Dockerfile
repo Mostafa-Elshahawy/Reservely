@@ -16,7 +16,7 @@ WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY frontend/ ./
 
-ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:5185/api
+ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:5000/api
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 
 RUN pnpm build

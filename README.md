@@ -5,6 +5,7 @@ A flight reservation system for online booking and managing flight and reservati
 **Built with:**
 
 - .NET 10
+- YARP
 - Next.js  
 - SQL Server  
 - Docker  
@@ -24,7 +25,7 @@ A flight reservation system for online booking and managing flight and reservati
 
 ### Run the complete application with Compose
 
-The repository-root [compose.yml](compose.yml) is the canonical local application stack. It currently runs SQL Server, the ASP.NET Core backend, and the Next.js frontend; future services will be added to this same file.
+The repository-root [compose.yml](compose.yml) is the canonical local application stack. It currently runs SQL Server, the internal ASP.NET Core backend, the public YARP Gateway, and the Next.js frontend; future services will be added to this same file.
 
 Create your ignored runtime environment file and replace both required placeholder values:
 
@@ -41,11 +42,12 @@ docker compose up --build
 Open:
 
 - Frontend: `http://localhost:3000`
-- Backend API: `http://localhost:5185`
-- Swagger: `http://localhost:5185/swagger/index.html`
+- Gateway API: `http://localhost:5000`
+- Gateway liveness: `http://localhost:5000/health/live`
+- Gateway readiness: `http://localhost:5000/health/ready`
 - SQL Server: `localhost,1434`
 
-After changing application code, run `docker compose up --build` again to rebuild the affected images. Use `docker compose logs --follow backend frontend` to follow application logs and `docker compose down` to stop the stack. The `sql_data` volume preserves the database between runs; `docker compose down --volumes` also deletes that development data.
+The backend API has no host port in Compose; clients reach it only through the Gateway. After changing application code, run `docker compose up --build` again to rebuild the affected images. Use `docker compose logs --follow gateway backend frontend` to follow application logs and `docker compose down` to stop the stack. The `sql_data` volume preserves the database between runs; `docker compose down --volumes` also deletes that development data.
 
 ### Run the backend outside Compose
 

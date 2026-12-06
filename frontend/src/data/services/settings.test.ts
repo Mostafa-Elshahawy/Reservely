@@ -6,7 +6,7 @@ describe("getApiBaseUrl", () => {
   it.each([undefined, "", "   "])(
     "uses the local API URL when the configured value is %p",
     (value) => {
-      expect(getApiBaseUrl(value)).toBe("http://localhost:5185/api");
+      expect(getApiBaseUrl(value)).toBe("http://localhost:5000/api");
     },
   );
 
@@ -33,10 +33,10 @@ describe("resolveApiBaseUrl", () => {
   it("prefers the container-internal API URL for server-side requests", () => {
     expect(
       resolveApiBaseUrl(
-        "http://backend:8080/api/",
-        "http://localhost:5185/api",
+        "http://gateway:8080/api/",
+        "http://localhost:5000/api",
       ),
-    ).toBe("http://backend:8080/api");
+    ).toBe("http://gateway:8080/api");
   });
 
   it("uses the public API URL outside containers", () => {
@@ -46,7 +46,7 @@ describe("resolveApiBaseUrl", () => {
 
   it("uses the local API URL when neither environment variable is set", () => {
     expect(resolveApiBaseUrl(undefined, undefined)).toBe(
-      "http://localhost:5185/api",
+      "http://localhost:5000/api",
     );
   });
 });

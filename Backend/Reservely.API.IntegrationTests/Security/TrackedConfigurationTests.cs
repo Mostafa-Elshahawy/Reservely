@@ -56,7 +56,30 @@ public sealed class TrackedConfigurationTests
         Assert.Contains("NEXT_PUBLIC_API_BASE_URL", values.Keys);
         Assert.Contains("replace", values["MSSQL_SA_PASSWORD"], StringComparison.OrdinalIgnoreCase);
         Assert.Contains("replace", values["JWT_SECRET"], StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("http://localhost:5185/api", values["NEXT_PUBLIC_API_BASE_URL"]);
+        Assert.Equal("http://localhost:5000/api", values["NEXT_PUBLIC_API_BASE_URL"]);
+    }
+
+    [Fact]
+    public void Compose_ExposesOnlyGatewayAsPublicApi()
+    {
+        var path = Path.Combine(RepositoryRoot, "compose.yml");
+        var compose = File.ReadAllText(path);
+        var gateway = GetServiceBlock(compose, "gateway");
+        var backend = GetServiceBlock(compose, "backend");
+        var frontend = GetServiceBlock(compose, "frontend");
+
+        Assert.Contains("- \"5000:8080\"", gateway, StringComparison.Ordinal);
+        Assert.Contains(
+            "Gateway__UpstreamBaseAddress: http://backend:8080",
+            gateway,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("ports:", backend, StringComparison.Ordinal);
+        Assert.Contains("expose:", backend, StringComparison.Ordinal);
+        Assert.Contains(
+            "INTERNAL_API_BASE_URL: http://gateway:8080/api",
+            frontend,
+            StringComparison.Ordinal);
+        Assert.Contains("gateway:", frontend, StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()
@@ -75,5 +98,22 @@ public sealed class TrackedConfigurationTests
         }
 
         throw new DirectoryNotFoundException("Could not locate the repository root.");
+    }
+
+    private static string GetServiceBlock(string compose, string serviceName)
+    {
+        var lines = compose.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        var serviceStart = Array.FindIndex(
+            lines,
+            line => line.Equals($"  {serviceName}:", StringComparison.Ordinal));
+        Assert.True(serviceStart >= 0, $"Compose service '{serviceName}' was not found.");
+
+        var block = lines
+            .Skip(serviceStart)
+            .TakeWhile((line, index) =>
+                index == 0 || line.StartsWith("    ", StringComparison.Ordinal))
+            .ToArray();
+
+        return string.Join(Environment.NewLine, block);
     }
 }
