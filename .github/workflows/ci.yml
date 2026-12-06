@@ -29,14 +29,14 @@ jobs:
           global-json-file: global.json
 
       - name: Restore backend
-        run: dotnet restore Backend/Reservely.API/Reservely.API.sln
+        run: dotnet restore Backend/Reservely.sln
 
       - name: Build backend
-        run: dotnet build Backend/Reservely.API/Reservely.API.sln --no-restore
+        run: dotnet build Backend/Reservely.sln --no-restore
 
       - name: Test backend
         run: >-
-          dotnet test Backend/Reservely.API/Reservely.API.sln
+          dotnet test Backend/Reservely.sln
           --no-build
           --collect:"XPlat Code Coverage"
           --logger "trx;LogFileName=backend-tests.trx"
@@ -44,7 +44,7 @@ jobs:
 
       - name: Audit backend dependencies
         run: >-
-          dotnet list Backend/Reservely.API/Reservely.API.csproj package
+          dotnet list Backend/Reservely.sln package
           --vulnerable
           --include-transitive
 
