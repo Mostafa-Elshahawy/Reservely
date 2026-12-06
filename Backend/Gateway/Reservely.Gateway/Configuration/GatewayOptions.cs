@@ -7,4 +7,8 @@ public sealed class GatewayOptions
     public required Uri UpstreamBaseAddress { get; init; }
 
     public long MaxRequestBodyBytes { get; init; } = 1_048_576;
+
+    public int PublicSearchPermitLimit { get; init; } = 60;
+
+    public int PublicSearchWindowSeconds { get; init; } = 60;
 }

@@ -1,4 +1,5 @@
 using Yarp.ReverseProxy.Configuration;
+using Reservely.Gateway.RateLimiting;
 
 namespace Reservely.Gateway.Configuration;
 
@@ -30,13 +31,27 @@ public static class GatewayRoutes
                 nameof(upstreamBaseAddress));
         }
 
-        var routes = RoutePrefixes
+        var routes = new[]
+        {
+            new RouteConfig
+            {
+                RouteId = "public-flight-search",
+                ClusterId = LegacyApiCluster,
+                Order = -1,
+                RateLimiterPolicy = GatewayRateLimitPolicies.PublicSearch,
+                Match = new RouteMatch
+                {
+                    Path = "/api/flight/searchAvailability",
+                    Methods = [HttpMethods.Get]
+                }
+            }
+        }.Concat(RoutePrefixes
             .Select((path, index) => new RouteConfig
             {
                 RouteId = $"legacy-api-{index + 1}",
                 ClusterId = LegacyApiCluster,
                 Match = new RouteMatch { Path = path }
-            })
+            }))
             .ToArray();
 
         var clusters = new[]

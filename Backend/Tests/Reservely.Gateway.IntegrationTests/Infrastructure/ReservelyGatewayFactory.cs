@@ -3,12 +3,28 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Reservely.Gateway.IntegrationTests.Infrastructure;
 
-public sealed class ReservelyGatewayFactory(Uri upstreamBaseAddress)
+public sealed class ReservelyGatewayFactory(
+    Uri upstreamBaseAddress,
+    int? publicSearchPermitLimit = null,
+    int? publicSearchWindowSeconds = null)
     : WebApplicationFactory<Reservely.Gateway.Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("Gateway:UpstreamBaseAddress", upstreamBaseAddress.ToString());
+        if (publicSearchPermitLimit is not null)
+        {
+            builder.UseSetting(
+                "Gateway:PublicSearchPermitLimit",
+                publicSearchPermitLimit.Value.ToString());
+        }
+
+        if (publicSearchWindowSeconds is not null)
+        {
+            builder.UseSetting(
+                "Gateway:PublicSearchWindowSeconds",
+                publicSearchWindowSeconds.Value.ToString());
+        }
     }
 }

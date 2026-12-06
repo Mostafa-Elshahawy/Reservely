@@ -11,6 +11,7 @@ namespace Reservely.Gateway.IntegrationTests.Infrastructure;
 public sealed class StubUpstream : IAsyncDisposable
 {
     private readonly WebApplication _application;
+    private int _isReady = 1;
     private int _requestCount;
 
     private StubUpstream(WebApplication application, Uri baseAddress)
@@ -23,6 +24,12 @@ public sealed class StubUpstream : IAsyncDisposable
 
     public int RequestCount => Volatile.Read(ref _requestCount);
 
+    public bool IsReady
+    {
+        get => Volatile.Read(ref _isReady) == 1;
+        set => Volatile.Write(ref _isReady, value ? 1 : 0);
+    }
+
     public static async Task<StubUpstream> StartAsync(CancellationToken cancellationToken)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -33,6 +40,15 @@ public sealed class StubUpstream : IAsyncDisposable
 
         var application = builder.Build();
         StubUpstream? upstream = null;
+
+        application.MapGet("/health/ready", context =>
+        {
+            Interlocked.Increment(ref upstream!._requestCount);
+            context.Response.StatusCode = upstream.IsReady
+                ? StatusCodes.Status200OK
+                : StatusCodes.Status503ServiceUnavailable;
+            return Task.CompletedTask;
+        });
 
         application.Map("/{**path}", async context =>
         {
