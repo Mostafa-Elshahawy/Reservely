@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Reservely.Infrastructure.ApplicationContext;
+using Reservely.Infrastructure.Health;
 using Reservely.Infrastructure.Repositories;
 using Reservely.Infrastructure.Seeders;
 using Reservely.Infrastructure.Services;
@@ -27,6 +28,7 @@ public static class ServiceCollectionExtensions
              .AddEntityFrameworkStores<ReservelyDBContext>();
 
         services.AddScoped<IApplicationSeedingService, ApplicationSeedingService>();
+        services.AddScoped<IDatabaseReadinessProbe, EfDatabaseReadinessProbe>();
         services.AddScoped<IFlightRepository, FlightRepository>();
         services.AddScoped<IReservationRepository, ReservationRepository>();
         services.AddScoped<IFlightAuthorizationService, FlightAuthorizationService>();

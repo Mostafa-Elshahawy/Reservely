@@ -39,8 +39,14 @@ jobs:
           dotnet test Backend/Reservely.sln
           --no-build
           --collect:"XPlat Code Coverage"
-          --logger "trx;LogFileName=backend-tests.trx"
+          --logger trx
           --results-directory TestResults
+
+      - name: Verify backend test reports
+        shell: bash
+        run: |
+          report_count="$(find TestResults -type f -name '*.trx' | wc -l)"
+          test "$report_count" -eq 3
 
       - name: Audit backend dependencies
         run: >-

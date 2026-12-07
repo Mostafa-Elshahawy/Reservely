@@ -52,6 +52,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
       Gateway__UpstreamBaseAddress: http://backend:8080
+      Gateway__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:3000}
     ports:
       - "5000:8080"
     depends_on:

@@ -39,4 +39,30 @@ public sealed class GatewayRoutingTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(0, upstream.RequestCount);
     }
+
+    [Fact]
+    public async Task RewritesInternalCreationLocationToGatewayRoute()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var upstream = await StubUpstream.StartAsync(cancellationToken);
+        upstream.CreatedLocationPath = "/api/flight/get/42";
+        await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
+        using var client = factory.CreateClient();
+        using var content = JsonContent.Create(new { airline = "Test Air" });
+
+        using var created = await client.PostAsync(
+            "/api/flight/create",
+            content,
+            cancellationToken);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.NotNull(created.Headers.Location);
+        Assert.False(
+            created.Headers.Location.IsAbsoluteUri,
+            $"Expected a relative Location but received {created.Headers.Location}.");
+        Assert.Equal("/api/flight/get/42", created.Headers.Location.OriginalString);
+
+        using var followed = await client.GetAsync(created.Headers.Location, cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, followed.StatusCode);
+    }
 }

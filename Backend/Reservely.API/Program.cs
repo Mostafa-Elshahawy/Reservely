@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Reservely.API.Extensions;
 using Reservely.API.Middlewares;
 using Reservely.Infrastructure.Extensions;
+using Reservely.Infrastructure.Health;
 using Reservely.Infrastructure.Seeders;
 using Reserverly.Application.Extensions;
 using Serilog;
@@ -22,7 +23,11 @@ public class Program
             .AddCheck(
                 "self",
                 () => HealthCheckResult.Healthy(),
-                tags: ["live", "ready"]);
+                tags: ["live", "ready"])
+            .AddCheck<DatabaseReadinessHealthCheck>(
+                "database",
+                tags: ["ready"],
+                timeout: TimeSpan.FromSeconds(2));
 
         builder.AddPresentation();
         builder.Services.AddApplication();

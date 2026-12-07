@@ -1,13 +1,15 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Reservely.Gateway.Configuration;
 using Reservely.Gateway.Health;
 using Reservely.Gateway.Middleware;
 using Reservely.Gateway.RateLimiting;
+using Reservely.Gateway.Responses;
+using Reservely.Gateway.Transforms;
+using Yarp.ReverseProxy.Transforms;
 
 namespace Reservely.Gateway;
 
@@ -28,6 +30,15 @@ public class Program
             options.Limits.MaxRequestBodySize = gatewayOptions.MaxRequestBodyBytes;
         });
         builder.Services.AddProblemDetails();
+        builder.Services.AddCors(options =>
+        {
+            options.AddPolicy("frontend", policy =>
+                policy
+                    .WithOrigins(gatewayOptions.AllowedOrigins)
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .WithExposedHeaders("Retry-After", "X-Correlation-ID"));
+        });
         builder.Services.AddRateLimiter(options =>
         {
             options.AddPolicy(GatewayRateLimitPolicies.PublicSearch, context =>
@@ -43,7 +54,6 @@ public class Program
                     }));
             options.OnRejected = async (context, cancellationToken) =>
             {
-                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 {
                     context.HttpContext.Response.Headers.RetryAfter = Math
@@ -53,15 +63,12 @@ public class Program
 
                 var problemDetailsService = context.HttpContext.RequestServices
                     .GetRequiredService<IProblemDetailsService>();
-                await problemDetailsService.WriteAsync(new ProblemDetailsContext
-                {
-                    HttpContext = context.HttpContext,
-                    ProblemDetails = new ProblemDetails
-                    {
-                        Status = StatusCodes.Status429TooManyRequests,
-                        Title = "Too many requests"
-                    }
-                });
+                await GatewayProblemDetails.WriteAsync(
+                    context.HttpContext,
+                    problemDetailsService,
+                    StatusCodes.Status429TooManyRequests,
+                    "Too many requests",
+                    cancellationToken);
             };
         });
         builder.Services.AddHttpClient(
@@ -98,12 +105,30 @@ public class Program
             .Validate(
                 options => options.PublicSearchWindowSeconds > 0,
                 "Gateway:PublicSearchWindowSeconds must be greater than zero.")
+            .Validate(
+                options => options.AllowedOrigins.Length > 0 &&
+                    options.AllowedOrigins.All(origin =>
+                        Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)),
+                "Gateway:AllowedOrigins must contain absolute HTTP or HTTPS origins.")
             .ValidateOnStart();
-        builder.Services.AddReverseProxy().LoadFromMemory(routes, clusters);
+        builder.Services
+            .AddReverseProxy()
+            .LoadFromMemory(routes, clusters)
+            .AddTransforms(transformBuilderContext =>
+            {
+                transformBuilderContext.AddResponseTransform(
+                    UpstreamCorsResponseTransform.ApplyAsync);
+                transformBuilderContext.AddResponseTransform(context =>
+                    InternalLocationResponseTransform.ApplyAsync(
+                        context,
+                        gatewayOptions.UpstreamBaseAddress));
+            });
 
         var app = builder.Build();
 
         app.UseRouting();
+        app.UseCors("frontend");
         app.UseMiddleware<RequestSizeLimitMiddleware>();
         app.UseMiddleware<CorrelationIdMiddleware>();
         app.UseRateLimiter();

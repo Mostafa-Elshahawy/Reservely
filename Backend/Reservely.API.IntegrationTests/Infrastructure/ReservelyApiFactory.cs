@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reservely.API;
 using Reservely.Infrastructure.ApplicationContext;
+using Reservely.Infrastructure.Health;
 using Reserverly.Domain.Constants;
 using Reserverly.Domain.Entities;
 
@@ -19,6 +20,7 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
 {
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly SemaphoreSlim _databaseLock = new(1, 1);
+    private readonly TestDatabaseReadinessProbe _databaseReadinessProbe = new();
     private HttpClient? _hostClient;
 
     public async ValueTask InitializeAsync()
@@ -87,6 +89,9 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         return await dbContext.Flights.CountAsync();
     }
 
+    public void SetDatabaseReady(bool isReady) =>
+        _databaseReadinessProbe.IsReady = isReady;
+
     private static IdentityRole CreateRole(string name) => new(name)
     {
         NormalizedName = name.ToUpperInvariant()
@@ -110,6 +115,8 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
             services.RemoveAll<IDbContextOptionsConfiguration<ReservelyDBContext>>();
             services.AddDbContext<ReservelyDBContext>(options =>
                 options.UseSqlite(_connection));
+            services.RemoveAll<IDatabaseReadinessProbe>();
+            services.AddSingleton<IDatabaseReadinessProbe>(_databaseReadinessProbe);
         });
     }
 

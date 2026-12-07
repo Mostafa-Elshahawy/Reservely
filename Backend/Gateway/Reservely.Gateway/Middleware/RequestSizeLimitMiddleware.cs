@@ -1,6 +1,6 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Reservely.Gateway.Configuration;
+using Reservely.Gateway.Responses;
 
 namespace Reservely.Gateway.Middleware;
 
@@ -13,16 +13,12 @@ public sealed class RequestSizeLimitMiddleware(
     {
         if (context.Request.ContentLength > options.Value.MaxRequestBodyBytes)
         {
-            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
-            await problemDetailsService.WriteAsync(new ProblemDetailsContext
-            {
-                HttpContext = context,
-                ProblemDetails = new ProblemDetails
-                {
-                    Status = StatusCodes.Status413PayloadTooLarge,
-                    Title = "Request body too large"
-                }
-            });
+            await GatewayProblemDetails.WriteAsync(
+                context,
+                problemDetailsService,
+                StatusCodes.Status413PayloadTooLarge,
+                "Request body too large",
+                context.RequestAborted);
             return;
         }
 

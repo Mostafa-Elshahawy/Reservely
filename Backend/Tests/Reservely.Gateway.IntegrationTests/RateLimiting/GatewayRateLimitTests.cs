@@ -58,5 +58,33 @@ public sealed class GatewayRateLimitTests
         Assert.Equal(3, upstream.RequestCount);
     }
 
+    [Fact]
+    public async Task PreservesTooManyRequestsWhenProblemDetailsNegotiationDeclinesJson()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var upstream = await StubUpstream.StartAsync(cancellationToken);
+        await using var factory = new ReservelyGatewayFactory(
+            upstream.BaseAddress,
+            publicSearchPermitLimit: 1,
+            publicSearchWindowSeconds: 60);
+        using var client = factory.CreateClient();
+
+        using var accepted = await client.GetAsync(
+            "/api/flight/searchAvailability",
+            cancellationToken);
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            "/api/flight/searchAvailability");
+        request.Headers.Accept.ParseAdd("text/plain");
+
+        using var rejected = await client.SendAsync(request, cancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.Equal("text/plain", rejected.Content.Headers.ContentType?.MediaType);
+        Assert.NotNull(rejected.Headers.RetryAfter);
+        Assert.Equal(1, upstream.RequestCount);
+    }
+
     private sealed record ProblemDetailsContract(int? Status);
 }

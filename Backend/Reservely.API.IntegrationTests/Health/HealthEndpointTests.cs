@@ -19,4 +19,31 @@ public sealed class HealthEndpointTests(ReservelyApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    [Fact]
+    public async Task ReadinessFollowsDatabaseAvailabilityWhileLivenessStaysHealthy()
+    {
+        using var client = factory.CreateClient();
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        try
+        {
+            factory.SetDatabaseReady(false);
+
+            using var liveDuringOutage = await client.GetAsync("/health/live", cancellationToken);
+            using var readyDuringOutage = await client.GetAsync("/health/ready", cancellationToken);
+
+            Assert.Equal(HttpStatusCode.OK, liveDuringOutage.StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, readyDuringOutage.StatusCode);
+
+            factory.SetDatabaseReady(true);
+            using var readyAfterRecovery = await client.GetAsync("/health/ready", cancellationToken);
+
+            Assert.Equal(HttpStatusCode.OK, readyAfterRecovery.StatusCode);
+        }
+        finally
+        {
+            factory.SetDatabaseReady(true);
+        }
+    }
 }

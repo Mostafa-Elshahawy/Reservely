@@ -11,4 +11,6 @@ public sealed class GatewayOptions
     public int PublicSearchPermitLimit { get; init; } = 60;
 
     public int PublicSearchWindowSeconds { get; init; } = 60;
+
+    public string[] AllowedOrigins { get; init; } = ["http://localhost:3000"];
 }

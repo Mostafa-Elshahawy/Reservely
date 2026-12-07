@@ -82,6 +82,21 @@ public sealed class TrackedConfigurationTests
         Assert.Contains("gateway:", frontend, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Ci_PreservesAReportForEveryBackendTestProject()
+    {
+        var path = Path.Combine(RepositoryRoot, ".github", "workflows", "ci.yml");
+        var workflow = File.ReadAllText(path);
+
+        Assert.Contains("--logger trx", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("LogFileName=", workflow, StringComparison.Ordinal);
+        Assert.Contains(
+            "find TestResults -type f -name '*.trx'",
+            workflow,
+            StringComparison.Ordinal);
+        Assert.Contains("test \"$report_count\" -eq 3", workflow, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

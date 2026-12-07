@@ -105,5 +105,25 @@ public sealed class GatewayBoundaryTests
         Assert.Equal(MaximumRequestBodyBytes, options.Limits.MaxRequestBodySize);
     }
 
+    [Fact]
+    public async Task PreservesPayloadTooLargeWhenProblemDetailsNegotiationDeclinesJson()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var upstream = await StubUpstream.StartAsync(cancellationToken);
+        await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = new ByteArrayContent(new byte[MaximumRequestBodyBytes + 1])
+        };
+        request.Headers.Accept.ParseAdd("text/plain");
+
+        using var response = await client.SendAsync(request, cancellationToken);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(0, upstream.RequestCount);
+    }
+
     private sealed record ProblemDetailsContract(int? Status);
 }
