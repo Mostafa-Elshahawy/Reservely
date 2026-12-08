@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Reserverly.Application\Reserverly.Application.csproj" />
     <ProjectReference Include="..\Services\Auth\Reservely.Auth.Domain\Reservely.Auth.Domain.csproj" />
+    <ProjectReference Include="..\Services\Inventory\Reservely.Inventory.Domain\Reservely.Inventory.Domain.csproj" />
   </ItemGroup>
 
 	<ItemGroup>

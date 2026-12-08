@@ -1,6 +1,7 @@
 ﻿namespace Reserverly.Domain.Entities;
 
 using Reservely.Auth.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 
 public class Reservation
 {

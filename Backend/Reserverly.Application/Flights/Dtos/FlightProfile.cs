@@ -1,7 +1,7 @@
 ﻿using AutoMapper;
 using Reserverly.Application.Flights.Commands.CreateFlight;
 using Reserverly.Application.Flights.Commands.UpdateFlight;
-using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 
 namespace Reserverly.Application.Flights.Dtos;
 

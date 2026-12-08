@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Reservely.Auth.Domain.Entities;
+using Reservely.Inventory.Domain.Repositories;
 using Reservely.Infrastructure.ApplicationContext;
 using Reservely.Infrastructure.Health;
 using Reservely.Infrastructure.Repositories;

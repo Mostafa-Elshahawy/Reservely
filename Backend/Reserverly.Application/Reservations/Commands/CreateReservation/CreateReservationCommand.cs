@@ -1,5 +1,5 @@
 ﻿using MediatR;
-using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 
 namespace Reserverly.Application.Reservations.Commands.CreateReservation;
 

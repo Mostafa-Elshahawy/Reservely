@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using Reserverly.Application.Users;
+using Reservely.Inventory.Domain.Entities;
 using Reserverly.Domain.Constants;
 using Reserverly.Domain.Entities;
 using Reserverly.Domain.Interfaces;

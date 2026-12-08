@@ -1,7 +1,7 @@
 ﻿using MediatR;
 using Reserverly.Application.Common;
 using Reserverly.Application.Flights.Dtos;
-using Reserverly.Domain.Constants;
+using Reservely.Inventory.Domain.Repositories;
 
 namespace Reserverly.Application.Flights.Queries.GetAllFlights;
 

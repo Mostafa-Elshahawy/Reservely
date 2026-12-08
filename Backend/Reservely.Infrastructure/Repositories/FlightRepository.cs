@@ -1,9 +1,8 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Reservely.Infrastructure.ApplicationContext;
+using Reservely.Inventory.Domain.Entities;
+using Reservely.Inventory.Domain.Repositories;
 using Reserverly.Application.Flights.Dtos;
-using Reserverly.Domain.Constants;
-using Reserverly.Domain.Entities;
-using Reserverly.Domain.Repositories;
 using System.Linq.Expressions;
 using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 

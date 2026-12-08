@@ -2,9 +2,9 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
 using Reserverly.Application.Flights.Dtos;
-using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 using Reserverly.Domain.Exceptions;
-using Reserverly.Domain.Repositories;
+using Reservely.Inventory.Domain.Repositories;
 
 namespace Reserverly.Application.Flights.Queries.GetFlightById;
 

@@ -1,5 +1,5 @@
 ﻿using FluentValidation;
-using Reserverly.Domain.Repositories;
+using Reservely.Inventory.Domain.Repositories;
 
 namespace Reserverly.Application.Reservations.Commands.CreateReservation;
 

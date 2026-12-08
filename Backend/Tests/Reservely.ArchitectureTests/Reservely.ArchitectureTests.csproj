@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Services\Auth\Reservely.Auth.Infrastructure\Reservely.Auth.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Services\Inventory\Reservely.Inventory.Infrastructure\Reservely.Inventory.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

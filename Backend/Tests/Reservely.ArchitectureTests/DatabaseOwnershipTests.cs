@@ -2,11 +2,55 @@ using Microsoft.EntityFrameworkCore;
 using Reservely.Auth.Domain.Entities;
 using Reservely.Auth.Infrastructure.Persistence;
 using Reservely.ArchitectureTests.Infrastructure;
+using Reservely.Inventory.Domain.Entities;
+using Reservely.Inventory.Infrastructure.Persistence;
 
 namespace Reservely.ArchitectureTests;
 
 public sealed class DatabaseOwnershipTests
 {
+    [Fact]
+    public void InventoryContextOwnsOnlyInventorySchema()
+    {
+        var options = new DbContextOptionsBuilder<InventoryDbContext>()
+            .UseSqlServer(
+                "Server=localhost;Database=ReservelyArchitecture;Trusted_Connection=True")
+            .Options;
+
+        using var context = new InventoryDbContext(options);
+        var entityTypes = context.Model.GetEntityTypes().ToArray();
+
+        Assert.Equal(3, entityTypes.Length);
+        Assert.All(entityTypes, entity => Assert.Equal("inventory", entity.GetSchema()));
+        Assert.Contains(entityTypes, entity => entity.ClrType == typeof(Airport));
+        Assert.Contains(entityTypes, entity => entity.ClrType == typeof(Flight));
+        Assert.Contains(entityTypes, entity => entity.ClrType == typeof(FlightClass));
+        Assert.DoesNotContain(
+            entityTypes,
+            entity =>
+                entity.ClrType.Namespace?.Contains("Auth", StringComparison.Ordinal) == true ||
+                entity.ClrType.Namespace?.Contains("Reservation", StringComparison.Ordinal) == true);
+
+        var flight = context.Model.FindEntityType(typeof(Flight));
+        Assert.Contains(
+            flight!.GetForeignKeys(),
+            foreignKey =>
+                foreignKey.PrincipalEntityType.ClrType == typeof(Airport) &&
+                foreignKey.Properties.Single().Name == nameof(Flight.DepartureAirportId));
+        Assert.Contains(
+            flight.GetForeignKeys(),
+            foreignKey =>
+                foreignKey.PrincipalEntityType.ClrType == typeof(Airport) &&
+                foreignKey.Properties.Single().Name == nameof(Flight.ArrivalAirportId));
+
+        var flightClass = context.Model.FindEntityType(typeof(FlightClass));
+        Assert.Contains(
+            flightClass!.GetForeignKeys(),
+            foreignKey =>
+                foreignKey.PrincipalEntityType.ClrType == typeof(Flight) &&
+                foreignKey.Properties.Single().Name == nameof(FlightClass.FlightId));
+    }
+
     [Fact]
     public void AuthContextOwnsOnlyAuthSchema()
     {

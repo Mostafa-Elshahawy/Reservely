@@ -1,5 +1,5 @@
 ﻿using FluentValidation;
-using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 
 namespace Reserverly.Application.Flights.Commands.CreateFlight;
 

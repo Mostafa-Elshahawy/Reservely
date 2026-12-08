@@ -3,7 +3,7 @@ using MediatR;
 using Microsoft.Extensions.Logging;
 using Reserverly.Application.Common;
 using Reserverly.Application.Flights.Dtos;
-using Reserverly.Domain.Repositories;
+using Reservely.Inventory.Domain.Repositories;
 
 namespace Reserverly.Application.Flights.Queries.GetAllFlights;
 

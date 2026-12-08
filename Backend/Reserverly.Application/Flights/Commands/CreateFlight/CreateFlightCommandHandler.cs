@@ -2,10 +2,10 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
 using Reserverly.Domain.Constants;
-using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 using Reserverly.Domain.Exceptions;
 using Reserverly.Domain.Interfaces;
-using Reserverly.Domain.Repositories;
+using Reservely.Inventory.Domain.Repositories;
 
 namespace Reserverly.Application.Flights.Commands.CreateFlight;
 

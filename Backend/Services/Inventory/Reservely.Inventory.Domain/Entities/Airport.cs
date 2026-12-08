@@ -1,4 +1,4 @@
-﻿namespace Reserverly.Domain.Entities;
+namespace Reservely.Inventory.Domain.Entities;
 
 public class Airport
 {

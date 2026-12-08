@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reservely.API;
+using Reservely.Inventory.Domain.Entities;
 using Reservely.Infrastructure.ApplicationContext;
 using Reservely.Infrastructure.Health;
 using Reserverly.Domain.Constants;

@@ -1,6 +1,6 @@
 ﻿using MediatR;
 using Reserverly.Application.Flights.Dtos;
-using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 
 namespace Reserverly.Application.Flights.Commands.UpdateFlight;
 

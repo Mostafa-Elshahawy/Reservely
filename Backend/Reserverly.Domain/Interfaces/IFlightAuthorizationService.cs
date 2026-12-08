@@ -1,5 +1,5 @@
 ﻿using Reserverly.Domain.Constants;
-using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 
 namespace Reserverly.Domain.Interfaces;
 

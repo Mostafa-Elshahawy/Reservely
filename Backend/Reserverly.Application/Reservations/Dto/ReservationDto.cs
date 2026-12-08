@@ -2,6 +2,8 @@
 
 namespace Reserverly.Application.Reservations.Dto;
 
+using Reservely.Inventory.Domain.Entities;
+
 public class ReservationDto
 {
     public int Id { get; set; }
