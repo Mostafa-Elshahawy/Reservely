@@ -60,6 +60,35 @@ dotnet user-secrets set "Jwt:Secret" "replace-with-at-least-32-random-characters
 
 Any credential that was previously committed must be treated as compromised and rotated anywhere it was reused outside disposable local development.
 
+### Service-owned database schemas
+
+Auth, Inventory, and Reservation use separate EF Core contexts and the `auth`, `inventory`, and `reservation` schemas inside the same SQL Server database. Each context keeps its own `__EFMigrationsHistory` table in its schema. Application startup applies all three owner migration chains before seeding roles and airports.
+
+Milestone 2 intentionally replaces the former shared development schema. Existing development data is not migrated; recreate the local database before starting this version. For the Compose development stack, the repository owner can remove the disposable SQL volume and rebuild:
+
+```powershell
+docker compose down --volumes
+docker compose up --build
+```
+
+Generate a new owner migration from the repository root with the matching .NET 10 EF tool:
+
+```powershell
+dotnet ef migrations add <MigrationName> --project Backend/Services/Auth/Reservely.Auth.Infrastructure --startup-project Backend/Reservely.API --context AuthDbContext --output-dir Migrations
+dotnet ef migrations add <MigrationName> --project Backend/Services/Inventory/Reservely.Inventory.Infrastructure --startup-project Backend/Reservely.API --context InventoryDbContext --output-dir Migrations
+dotnet ef migrations add <MigrationName> --project Backend/Services/Reservation/Reservely.Reservation.Infrastructure --startup-project Backend/Reservely.API --context ReservationDbContext --output-dir Migrations
+```
+
+For controlled deployments, apply each chain explicitly or allow application startup to apply them:
+
+```powershell
+dotnet ef database update --project Backend/Services/Auth/Reservely.Auth.Infrastructure --startup-project Backend/Reservely.API --context AuthDbContext
+dotnet ef database update --project Backend/Services/Inventory/Reservely.Inventory.Infrastructure --startup-project Backend/Reservely.API --context InventoryDbContext
+dotnet ef database update --project Backend/Services/Reservation/Reservely.Reservation.Infrastructure --startup-project Backend/Reservely.API --context ReservationDbContext
+```
+
+The SQLCMD-compatible [service permissions script](deploy/sql/service-permissions.sql) accepts pre-created database-user names through `AuthUser`, `InventoryUser`, and `ReservationUser` variables and grants each user DML access only to its owner schema. It does not create logins or carry credentials.
+
 AutoMapper 15 and later requires a license key. This portfolio project may use the free Community license only while its owner meets AutoMapper's published eligibility rules. Obtain a valid key and expose it as `AUTOMAPPER_LICENSE_KEY` in the root `.env` or your shell; never commit it. Any deployment that is not Community-eligible must obtain a commercial license or replace AutoMapper with explicit mapping before release.
 
 ## Frontend verification

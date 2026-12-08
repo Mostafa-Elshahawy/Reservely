@@ -5,7 +5,6 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reservely.Auth.Infrastructure.Persistence;
-using Reservely.Infrastructure.ApplicationContext;
 using Reservely.Inventory.Domain.Repositories;
 using Reservely.Inventory.Infrastructure.Persistence;
 using Reservely.Reservation.Domain.Repositories;
@@ -51,7 +50,6 @@ public sealed class MultiContextFixtureTests(ReservelyApiFactory factory)
         Assert.Equal(1, await auth.Users.CountAsync(cancellationToken));
         Assert.Equal(1, await inventory.Flights.CountAsync(cancellationToken));
         Assert.Equal(1, await reservationContext.Reservations.CountAsync(cancellationToken));
-        Assert.Null(scope.ServiceProvider.GetService<ReservelyDBContext>());
         Assert.Equal(
             "Reservely.Inventory.Infrastructure.Repositories",
             scope.ServiceProvider.GetRequiredService<IFlightRepository>().GetType().Namespace);

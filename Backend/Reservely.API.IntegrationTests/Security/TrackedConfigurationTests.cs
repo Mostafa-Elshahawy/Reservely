@@ -97,6 +97,39 @@ public sealed class TrackedConfigurationTests
         Assert.Contains("test \"$report_count\" -eq 3", workflow, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ServicePermissions_AreCredentialFreeAndSchemaScoped()
+    {
+        var path = Path.Combine(
+            RepositoryRoot,
+            "deploy",
+            "sql",
+            "service-permissions.sql");
+        var script = File.ReadAllText(path);
+
+        Assert.DoesNotContain("PASSWORD", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SECRET", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE LOGIN", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("$(AuthUser)", script, StringComparison.Ordinal);
+        Assert.Contains("$(InventoryUser)", script, StringComparison.Ordinal);
+        Assert.Contains("$(ReservationUser)", script, StringComparison.Ordinal);
+        Assert.Contains("SCHEMA::[auth] TO [$(AuthUser)]", script, StringComparison.Ordinal);
+        Assert.Contains(
+            "SCHEMA::[inventory] TO [$(InventoryUser)]",
+            script,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "SCHEMA::[reservation] TO [$(ReservationUser)]",
+            script,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("SCHEMA::[inventory] TO [$(AuthUser)]", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("SCHEMA::[reservation] TO [$(AuthUser)]", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("SCHEMA::[auth] TO [$(InventoryUser)]", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("SCHEMA::[reservation] TO [$(InventoryUser)]", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("SCHEMA::[auth] TO [$(ReservationUser)]", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("SCHEMA::[inventory] TO [$(ReservationUser)]", script, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

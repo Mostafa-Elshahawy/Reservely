@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Reservely.Auth.Domain.Entities;
 using Reservely.Auth.Infrastructure.Persistence;
 using Reservely.ArchitectureTests.Infrastructure;
@@ -11,6 +13,113 @@ namespace Reservely.ArchitectureTests;
 
 public sealed class DatabaseOwnershipTests
 {
+    [Fact]
+    public void LegacyContextAndMigrationChainAreRemoved()
+    {
+        Assert.False(File.Exists(Path.Combine(
+            RepositoryPaths.Backend,
+            "Reservely.Infrastructure",
+            "ApplicationContext",
+            "ReservelyDBContext.cs")));
+        var legacyMigrations = Path.Combine(
+            RepositoryPaths.Backend,
+            "Reservely.Infrastructure",
+            "Migrations");
+        Assert.Empty(Directory.Exists(legacyMigrations)
+            ? Directory.EnumerateFiles(legacyMigrations)
+            : []);
+        Assert.False(File.Exists(Path.Combine(
+            RepositoryPaths.Backend,
+            "Reservely.Infrastructure",
+            "Repositories",
+            "FlightRepository.cs")));
+        Assert.False(File.Exists(Path.Combine(
+            RepositoryPaths.Backend,
+            "Reservely.Infrastructure",
+            "Repositories",
+            "ReservationRepository.cs")));
+    }
+
+    [Fact]
+    public void OwnersHaveInitialMigrationsAndSnapshots()
+    {
+        var owners = new[]
+        {
+            new OwnerMigration(
+                "Auth",
+                "auth",
+                "InitialAuth",
+                typeof(AuthDbContext),
+                AuthPersistence.MigrationsHistoryTable),
+            new OwnerMigration(
+                "Inventory",
+                "inventory",
+                "InitialInventory",
+                typeof(InventoryDbContext),
+                InventoryPersistence.MigrationsHistoryTable),
+            new OwnerMigration(
+                "Reservation",
+                "reservation",
+                "InitialReservation",
+                typeof(ReservationDbContext),
+                ReservationPersistence.MigrationsHistoryTable)
+        };
+
+        foreach (var owner in owners)
+        {
+            var assemblyTypes = owner.ContextType.Assembly.GetTypes();
+            Assert.Contains(
+                assemblyTypes,
+                type =>
+                    typeof(Migration).IsAssignableFrom(type) &&
+                    type.Name.Contains(owner.InitialMigration, StringComparison.Ordinal));
+            Assert.Single(
+                assemblyTypes,
+                type => typeof(ModelSnapshot).IsAssignableFrom(type));
+            Assert.Equal("__EFMigrationsHistory", owner.HistoryTable);
+
+            var migrationsDirectory = Path.Combine(
+                RepositoryPaths.Backend,
+                "Services",
+                owner.Name,
+                $"Reservely.{owner.Name}.Infrastructure",
+                "Migrations");
+            var migrationFile = Directory
+                .EnumerateFiles(migrationsDirectory, $"*_{owner.InitialMigration}.cs")
+                .Single(path => !path.EndsWith(".Designer.cs", StringComparison.Ordinal));
+            var snapshotFile = Directory
+                .EnumerateFiles(migrationsDirectory, "*ModelSnapshot.cs")
+                .Single();
+            Assert.Contains(
+                $"name: \"{owner.Schema}\"",
+                File.ReadAllText(migrationFile),
+                StringComparison.Ordinal);
+            Assert.Contains(
+                $"HasDefaultSchema(\"{owner.Schema}\")",
+                File.ReadAllText(snapshotFile),
+                StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ReservationMigrationHasNoCrossOwnerForeignKeys()
+    {
+        var migrationsDirectory = Path.Combine(
+            RepositoryPaths.Backend,
+            "Services",
+            "Reservation",
+            "Reservely.Reservation.Infrastructure",
+            "Migrations");
+        var migrationFile = Directory
+            .EnumerateFiles(migrationsDirectory, "*_InitialReservation.cs")
+            .Single(path => !path.EndsWith(".Designer.cs", StringComparison.Ordinal));
+        var migration = File.ReadAllText(migrationFile);
+
+        Assert.DoesNotContain("ForeignKey", migration, StringComparison.Ordinal);
+        Assert.DoesNotContain("auth", migration, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("inventory", migration, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void ReservationContextOwnsOnlyReservationSchema()
     {
@@ -154,4 +263,11 @@ public sealed class DatabaseOwnershipTests
             File.Exists(infrastructureProject),
             $"Missing owner project: {infrastructureProject}");
     }
+
+    private sealed record OwnerMigration(
+        string Name,
+        string Schema,
+        string InitialMigration,
+        Type ContextType,
+        string HistoryTable);
 }
