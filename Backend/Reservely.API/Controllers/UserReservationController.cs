@@ -15,12 +15,14 @@ namespace Reservely.API.Controllers;
 public class UserReservationController(IMediator mediator) : ControllerBase
 {
     [HttpPost("create")]
-    public async Task<IActionResult> Create([FromRoute]string userId, CreateReservationCommand command)
+    public async Task<IActionResult> Create(
+        [FromRoute] string userId,
+        [FromBody] CreateReservationCommand command)
     {
         command.UserId = userId;
 
         int id = await mediator.Send(command);
-        return CreatedAtAction(nameof(GetById), new { id }, null);
+        return CreatedAtAction(nameof(GetById), new { userId, id }, null);
     }
 
     [HttpGet("all")]
@@ -31,16 +33,18 @@ public class UserReservationController(IMediator mediator) : ControllerBase
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<ReservationDto?>> GetById([FromRoute] int reservationId, [FromRoute]string userId)
+    public async Task<ActionResult<ReservationDto?>> GetById(
+        [FromRoute(Name = "id")] int id,
+        [FromRoute] string userId)
     {
-        var reservation = await mediator.Send(new GetReservationByIdQuery(reservationId,userId));
+        var reservation = await mediator.Send(new GetReservationByIdQuery(id, userId));
         return Ok(reservation);
     }
 
     [HttpPatch("cancel/{id}")]
-    public async Task<IActionResult> Cancel([FromRoute] int id)
+    public async Task<IActionResult> Cancel([FromRoute] int id, [FromRoute] string userId)
     {
-        await mediator.Send(new CancelReservationCommand(id));
+        await mediator.Send(new CancelReservationCommand(id, userId));
         return NoContent();
     }
 }

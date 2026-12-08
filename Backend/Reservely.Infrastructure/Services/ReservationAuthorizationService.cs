@@ -1,31 +1,27 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
+using Reservely.Reservation.Domain.Authorization;
 using Reserverly.Application.Users;
-using Reserverly.Domain.Constants;
-using Reserverly.Domain.Entities;
-using Reserverly.Domain.Interfaces;
+using ReservationEntity = Reservely.Reservation.Domain.Entities.Reservation;
 
 namespace Reservely.Infrastructure.Services;
 
-public class ReservationAuthorizationService(ILogger<ReservationAuthorizationService> logger,
-                                                IUserContext userContext) : IReservationAuthorizationService
+public sealed class ReservationAuthorizationService(
+    ILogger<ReservationAuthorizationService> logger,
+    IUserContext userContext) : IReservationAuthorizationService
 {
-    public bool Authorize(Reservation reservation, ResourceOperation resourceOperation)
+    public bool Authorize(ReservationEntity reservation, ReservationOperation operation)
     {
         var user = userContext.GetCurrentUser();
-        if (user == null)
+        var authorized = user != null && reservation.UserId == user.Id;
+        if (authorized)
         {
-            return false;
+            logger.LogInformation(
+                "User {User} is authorized to {Operation} reservation {Reservation}",
+                user!.Email,
+                operation,
+                reservation.Id);
         }
-        if (resourceOperation == ResourceOperation.Create || resourceOperation == ResourceOperation.Read)
-        {
-            logger.LogInformation("User {user} is authorized to {operation} on reservation {reservation}", user.Email, resourceOperation, reservation.Id);
-            return true;
-        }
-        if ((resourceOperation == ResourceOperation.Update || resourceOperation == ResourceOperation.Delete) && user.IsInRole(UserRoles.User))
-        {
-            logger.LogInformation("User {user} is authorized to {operation} on reservation {reservation}", user.Email, resourceOperation, reservation.Id);
-            return true;
-        }
-        return false;
+
+        return authorized;
     }
 }

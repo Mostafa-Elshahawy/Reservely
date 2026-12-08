@@ -1,8 +1,6 @@
-﻿using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
 
 namespace Reserverly.Application.Flights.Dtos;
-
-using Reservely.Inventory.Domain.Entities;
 
 public class FlightClassDto
 {

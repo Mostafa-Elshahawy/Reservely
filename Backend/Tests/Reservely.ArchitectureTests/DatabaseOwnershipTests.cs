@@ -4,11 +4,72 @@ using Reservely.Auth.Infrastructure.Persistence;
 using Reservely.ArchitectureTests.Infrastructure;
 using Reservely.Inventory.Domain.Entities;
 using Reservely.Inventory.Infrastructure.Persistence;
+using Reservely.Reservation.Infrastructure.Persistence;
+using ReservationEntity = Reservely.Reservation.Domain.Entities.Reservation;
 
 namespace Reservely.ArchitectureTests;
 
 public sealed class DatabaseOwnershipTests
 {
+    [Fact]
+    public void ReservationContextOwnsOnlyReservationSchema()
+    {
+        var options = new DbContextOptionsBuilder<ReservationDbContext>()
+            .UseSqlServer(
+                "Server=localhost;Database=ReservelyArchitecture;Trusted_Connection=True")
+            .Options;
+
+        using var context = new ReservationDbContext(options);
+        var entityTypes = context.Model.GetEntityTypes().ToArray();
+
+        var reservation = Assert.Single(entityTypes);
+        Assert.Equal(typeof(ReservationEntity), reservation.ClrType);
+        Assert.Equal("reservation", reservation.GetSchema());
+    }
+
+    [Fact]
+    public void ReservationHasNoCrossOwnerRelationship()
+    {
+        var options = new DbContextOptionsBuilder<ReservationDbContext>()
+            .UseSqlServer(
+                "Server=localhost;Database=ReservelyArchitecture;Trusted_Connection=True")
+            .Options;
+
+        using var context = new ReservationDbContext(options);
+        var reservation = context.Model.FindEntityType(typeof(ReservationEntity));
+
+        Assert.NotNull(reservation);
+        Assert.Empty(reservation.GetForeignKeys());
+        Assert.Empty(reservation.GetNavigations());
+
+        var propertyNames = reservation.GetProperties()
+            .Select(property => property.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var snapshotProperties = new[]
+        {
+            nameof(ReservationEntity.UserId),
+            nameof(ReservationEntity.FlightId),
+            nameof(ReservationEntity.CabinClassCode),
+            nameof(ReservationEntity.PricePerSeat),
+            nameof(ReservationEntity.Airline),
+            nameof(ReservationEntity.FlightNumber),
+            nameof(ReservationEntity.FlightStatusCode),
+            nameof(ReservationEntity.Duration),
+            nameof(ReservationEntity.DepartureLounge),
+            nameof(ReservationEntity.ArrivalLounge),
+            nameof(ReservationEntity.DepartureTime),
+            nameof(ReservationEntity.ArrivalTime),
+            nameof(ReservationEntity.DepartureAirportName),
+            nameof(ReservationEntity.ArrivalAirportName),
+            nameof(ReservationEntity.DepartureCity),
+            nameof(ReservationEntity.DepartureCountry),
+            nameof(ReservationEntity.ArrivalCity),
+            nameof(ReservationEntity.ArrivalCountry)
+        };
+
+        Assert.All(snapshotProperties, property => Assert.Contains(property, propertyNames));
+    }
+
     [Fact]
     public void InventoryContextOwnsOnlyInventorySchema()
     {

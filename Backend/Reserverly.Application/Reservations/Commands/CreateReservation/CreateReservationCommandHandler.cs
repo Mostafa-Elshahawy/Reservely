@@ -1,57 +1,86 @@
-﻿using AutoMapper;
 using MediatR;
 using Microsoft.Extensions.Logging;
-using Reserverly.Application.Users;
 using Reservely.Inventory.Domain.Entities;
 using Reservely.Inventory.Domain.Repositories;
-using Reserverly.Domain.Constants;
-using Reserverly.Domain.Entities;
+using Reservely.Reservation.Domain.Authorization;
+using Reservely.Reservation.Domain.Entities;
+using Reservely.Reservation.Domain.Repositories;
+using Reserverly.Application.Users;
 using Reserverly.Domain.Exceptions;
-using Reserverly.Domain.Interfaces;
-using Reserverly.Domain.Repositories;
 
 namespace Reserverly.Application.Reservations.Commands.CreateReservation;
 
-public class CreateReservationCommandHandler(IMapper mapper, ILogger<CreateReservationCommandHandler> logger,
-                                            IReservationRepository reservationRepository,
-                                            IFlightRepository flightRepository,
-                                            IReservationAuthorizationService reservationAuthorizationService,
-                                            IUserContext userContext)
-                                            : IRequestHandler<CreateReservationCommand, int>
+public sealed class CreateReservationCommandHandler(
+    ILogger<CreateReservationCommandHandler> logger,
+    IReservationRepository reservationRepository,
+    IFlightRepository flightRepository,
+    IReservationAuthorizationService reservationAuthorizationService,
+    IUserContext userContext) : IRequestHandler<CreateReservationCommand, int>
 {
-    public async Task<int> Handle(CreateReservationCommand request, CancellationToken cancellationToken)
+    public async Task<int> Handle(
+        CreateReservationCommand request,
+        CancellationToken cancellationToken)
     {
-        logger.LogInformation($"Creating a new reservation {request}");
+        logger.LogInformation("Creating a reservation for route user {UserId}", request.UserId);
+        var currentUser = userContext.GetCurrentUser();
+        if (currentUser == null ||
+            !string.Equals(currentUser.Id, request.UserId, StringComparison.Ordinal))
+        {
+            throw new ForbidenException(nameof(CreateReservationCommand));
+        }
 
-        var user = userContext.GetCurrentUser();
-        if (user == null) throw new UnauthorizedAccessException();
-
-        var flight = await flightRepository.GetById(request.FlightId);
-        if (flight == null) throw new NotFoundException(nameof(Flight), request.FlightId.ToString());
-
+        var flight = await flightRepository.GetById(request.FlightId)
+            ?? throw new NotFoundException(nameof(Flight), request.FlightId.ToString());
         if (flight.Status != FlightStatus.Scheduled)
-            throw new Exception("Flight is not available");
+        {
+            throw new InvalidOperationException("Flight is not available");
+        }
 
         if (flight.DepartureTime <= DateTime.UtcNow.AddHours(4))
-            throw new Exception("Reservation too close to departure");
+        {
+            throw new InvalidOperationException("Reservation too close to departure");
+        }
 
         var flightClass = flight.FlightClasses
-                    .FirstOrDefault(fc => fc.ClassType == request.FlightClassType);
-
+            .FirstOrDefault(item => item.ClassType == request.FlightClassType);
         if (flightClass == null || flightClass.AvailableSeats < request.NumberOfSeats)
-            throw new Exception("Not enough seats");
-
-        var reservation = mapper.Map<Reservation>(request);
-        reservation.UserId = user.Id;
-        reservation.ReservationStatus = ReservationStatus.Pending;
-
-        if (!reservationAuthorizationService.Authorize(reservation, ResourceOperation.Create))
         {
-            throw new UnauthorizedAccessException();
+            throw new InvalidOperationException("Not enough seats");
         }
-        flightClass.AvailableSeats -= request.NumberOfSeats;
 
-        int id = await reservationRepository.Create(reservation);
+        var reservation = new Reservation
+        {
+            UserId = currentUser.Id,
+            NumberOfSeats = request.NumberOfSeats,
+            ReservationDate = DateTime.UtcNow,
+            ReservationStatus = ReservationStatus.Pending,
+            FlightId = flight.Id,
+            CabinClassCode = flightClass.ClassType.ToString(),
+            PricePerSeat = flightClass.Price,
+            Airline = flight.Airline,
+            FlightNumber = flight.FlightNumber,
+            FlightStatusCode = flight.Status.ToString(),
+            Duration = flight.Duration,
+            DepartureLounge = flight.DepartureLounge,
+            ArrivalLounge = flight.ArrivalLounge,
+            DepartureTime = flight.DepartureTime,
+            ArrivalTime = flight.ArrivalTime,
+            DepartureAirportName = flight.DepartureAirport.Name,
+            ArrivalAirportName = flight.ArrivalAirport.Name,
+            DepartureCity = flight.DepartureAirport.City,
+            DepartureCountry = flight.DepartureAirport.Country,
+            ArrivalCity = flight.ArrivalAirport.City,
+            ArrivalCountry = flight.ArrivalAirport.Country
+        };
+        if (!reservationAuthorizationService.Authorize(
+                reservation,
+                ReservationOperation.Create))
+        {
+            throw new ForbidenException(nameof(CreateReservationCommand));
+        }
+
+        flightClass.AvailableSeats -= request.NumberOfSeats;
+        var id = await reservationRepository.CreateAsync(reservation, cancellationToken);
         await flightRepository.Update(flight);
         return id;
     }

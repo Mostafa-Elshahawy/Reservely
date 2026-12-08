@@ -9,11 +9,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reservely.API;
+using Reservely.Auth.Domain.Entities;
 using Reservely.Inventory.Domain.Entities;
 using Reservely.Infrastructure.ApplicationContext;
 using Reservely.Infrastructure.Health;
 using Reserverly.Domain.Constants;
-using Reserverly.Domain.Entities;
 
 namespace Reservely.API.IntegrationTests.Infrastructure;
 
@@ -88,6 +88,80 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         await using var scope = Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
         return await dbContext.Flights.CountAsync();
+    }
+
+    public async Task<int> SeedFlightAsync(DateTime departureTime)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var airportIds = await dbContext.Airports
+            .OrderBy(airport => airport.Id)
+            .Select(airport => airport.Id)
+            .Take(2)
+            .ToArrayAsync();
+        var flight = new Flight
+        {
+            Airline = "Snapshot Air",
+            FlightNumber = "SA200",
+            DepartureLounge = 3,
+            ArrivalLounge = 7,
+            DepartureTime = departureTime,
+            ArrivalTime = departureTime.AddHours(2),
+            DepartureAirportId = airportIds[0],
+            ArrivalAirportId = airportIds[1],
+            FlightClasses =
+            [
+                new FlightClass
+                {
+                    ClassType = FlightClassType.Economy,
+                    TotalSeats = 20,
+                    AvailableSeats = 20,
+                    Price = 125.50m
+                }
+            ]
+        };
+
+        dbContext.Flights.Add(flight);
+        await dbContext.SaveChangesAsync();
+        return flight.Id;
+    }
+
+    public async Task<int> GetReservationIdForUserAsync(string userId)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        return await dbContext.Reservations
+            .Where(reservation => reservation.UserId == userId)
+            .Select(reservation => reservation.Id)
+            .SingleAsync();
+    }
+
+    public async Task<int?> GetReservationStatusValueAsync(int reservationId)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        return await dbContext.Reservations
+            .Where(reservation => reservation.Id == reservationId)
+            .Select(reservation => (int?)reservation.ReservationStatus)
+            .SingleOrDefaultAsync();
+    }
+
+    public async Task DeleteFlightAsync(int flightId)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var flight = await dbContext.Flights.SingleAsync(item => item.Id == flightId);
+        dbContext.Flights.Remove(flight);
+        await dbContext.SaveChangesAsync();
+    }
+
+    public async Task PromoteToAdminAsync(string email)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = await userManager.FindByEmailAsync(email)
+            ?? throw new InvalidOperationException($"Missing test user {email}.");
+        await userManager.AddToRoleAsync(user, UserRoles.Admin);
     }
 
     public void SetDatabaseReady(bool isReady) =>

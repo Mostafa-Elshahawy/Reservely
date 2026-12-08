@@ -1,15 +1,14 @@
-﻿using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
+using Reservely.Reservation.Domain.Entities;
 
 namespace Reserverly.Application.Reservations.Dto;
-
-using Reservely.Inventory.Domain.Entities;
 
 public class ReservationDto
 {
     public int Id { get; set; }
     public string UserId { get; set; } = default!;
     public int NumberOfSeats { get; set; }
-    public DateTime ReservationDate { get; set; } = DateTime.UtcNow;
+    public DateTime ReservationDate { get; set; }
     public ReservationStatus ReservationStatus { get; set; }
     public string Airline { get; set; } = default!;
     public string FlightNumber { get; set; } = default!;
@@ -26,6 +25,6 @@ public class ReservationDto
     public string? ArrivalCity { get; set; }
     public string? ArrivalCountry { get; set; }
     public FlightClassType FlightClassType { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }

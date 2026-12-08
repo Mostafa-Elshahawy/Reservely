@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Reservely.Infrastructure.ApplicationContext;
 using Reservely.Inventory.Domain.Entities;
 using Reserverly.Domain.Constants;
-using Reserverly.Domain.Entities;
 
 namespace Reservely.Infrastructure.Seeders;
 

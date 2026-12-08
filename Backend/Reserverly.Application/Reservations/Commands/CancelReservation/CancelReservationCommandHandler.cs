@@ -1,39 +1,80 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.Extensions.Logging;
-using Reserverly.Domain.Constants;
-using Reserverly.Domain.Entities;
+using Reservely.Inventory.Domain.Entities;
+using Reservely.Inventory.Domain.Repositories;
+using Reservely.Reservation.Domain.Authorization;
+using Reservely.Reservation.Domain.Entities;
+using Reservely.Reservation.Domain.Repositories;
+using Reserverly.Application.Users;
 using Reserverly.Domain.Exceptions;
-using Reserverly.Domain.Interfaces;
-using Reserverly.Domain.Repositories;
 
 namespace Reserverly.Application.Reservations.Commands.UpdateReservation;
 
-public class CancelReservationCommandHandler(IReservationRepository reservationRepository,
-                    IReservationAuthorizationService reservationAuthorizationService,
-                    ILogger<CancelReservationCommandHandler> logger) : IRequestHandler<CancelReservationCommand, int>
+public sealed class CancelReservationCommandHandler(
+    IReservationRepository reservationRepository,
+    IFlightRepository flightRepository,
+    IReservationAuthorizationService reservationAuthorizationService,
+    IUserContext userContext,
+    ILogger<CancelReservationCommandHandler> logger)
+    : IRequestHandler<CancelReservationCommand, int>
 {
-    public async Task<int> Handle(CancelReservationCommand request, CancellationToken cancellationToken)
+    public async Task<int> Handle(
+        CancelReservationCommand request,
+        CancellationToken cancellationToken)
     {
-        logger.LogInformation($"Cancelling reservation {request.ReservationId}");
-        var reservation = await reservationRepository.GetById(request.ReservationId);
+        logger.LogInformation("Cancelling reservation {ReservationId}", request.ReservationId);
+        var currentUser = userContext.GetCurrentUser();
+        if (currentUser == null ||
+            !string.Equals(currentUser.Id, request.UserId, StringComparison.Ordinal))
+        {
+            throw new ForbidenException(nameof(CancelReservationCommand));
+        }
+
+        var reservation = await reservationRepository.GetByIdForUserAsync(
+            request.ReservationId,
+            currentUser.Id,
+            cancellationToken);
         if (reservation == null)
         {
-            throw new NotFoundException(nameof(Reservation), request.ReservationId.ToString());
+            throw new NotFoundException(
+                nameof(Reservation),
+                request.ReservationId.ToString());
         }
 
-        if (!reservationAuthorizationService.Authorize(reservation, ResourceOperation.Delete))
+        if (!reservationAuthorizationService.Authorize(
+                reservation,
+                ReservationOperation.Cancel))
         {
-            throw new UnauthorizedAccessException();
+            throw new ForbidenException(nameof(CancelReservationCommand));
         }
 
-        var flightClass = reservation.Flight.FlightClasses
-       .FirstOrDefault(fc => fc.ClassType == reservation.FlightClassType);
+        if (reservation.ReservationStatus == ReservationStatus.Cancelled)
+        {
+            throw new InvalidOperationException("Reservation is already cancelled");
+        }
 
-        if (flightClass != null)
-            flightClass.AvailableSeats += reservation.NumberOfSeats;
+        if (reservation.DepartureTime <= DateTime.UtcNow.AddHours(24))
+        {
+            throw new InvalidOperationException(
+                "Cancellation is not allowed within 24 hours of departure");
+        }
+
+        var flight = await flightRepository.GetById(reservation.FlightId);
+        if (flight != null &&
+            Enum.TryParse<FlightClassType>(reservation.CabinClassCode, out var cabinClass))
+        {
+            var flightClass = flight.FlightClasses
+                .FirstOrDefault(item => item.ClassType == cabinClass);
+            if (flightClass != null)
+            {
+                flightClass.AvailableSeats += reservation.NumberOfSeats;
+                await flightRepository.Update(flight);
+            }
+        }
 
         reservation.ReservationStatus = ReservationStatus.Cancelled;
-        await reservationRepository.Update(reservation);
+        reservation.UpdatedAt = DateTime.UtcNow;
+        await reservationRepository.UpdateAsync(reservation, cancellationToken);
         return reservation.Id;
     }
 }
