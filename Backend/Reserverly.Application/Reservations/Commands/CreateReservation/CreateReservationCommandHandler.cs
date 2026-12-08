@@ -5,6 +5,7 @@ using Reservely.Inventory.Domain.Repositories;
 using Reservely.Reservation.Domain.Authorization;
 using Reservely.Reservation.Domain.Entities;
 using Reservely.Reservation.Domain.Repositories;
+using Reserverly.Application.Reservations.Transactions;
 using Reserverly.Application.Users;
 using Reserverly.Domain.Exceptions;
 
@@ -15,6 +16,7 @@ public sealed class CreateReservationCommandHandler(
     IReservationRepository reservationRepository,
     IFlightRepository flightRepository,
     IReservationAuthorizationService reservationAuthorizationService,
+    IBookingTransactionCoordinator transactionCoordinator,
     IUserContext userContext) : IRequestHandler<CreateReservationCommand, int>
 {
     public async Task<int> Handle(
@@ -29,6 +31,8 @@ public sealed class CreateReservationCommandHandler(
             throw new ForbidenException(nameof(CreateReservationCommand));
         }
 
+        return await transactionCoordinator.ExecuteAsync(async transactionToken =>
+        {
         var flight = await flightRepository.GetById(request.FlightId)
             ?? throw new NotFoundException(nameof(Flight), request.FlightId.ToString());
         if (flight.Status != FlightStatus.Scheduled)
@@ -80,8 +84,9 @@ public sealed class CreateReservationCommandHandler(
         }
 
         flightClass.AvailableSeats -= request.NumberOfSeats;
-        var id = await reservationRepository.CreateAsync(reservation, cancellationToken);
+        var id = await reservationRepository.CreateAsync(reservation, transactionToken);
         await flightRepository.Update(flight);
         return id;
+        }, cancellationToken);
     }
 }

@@ -5,14 +5,19 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Reservely.API;
 using Reservely.Auth.Domain.Entities;
+using Reservely.Auth.Infrastructure.Persistence;
+using Reservely.Auth.Infrastructure.Seeding;
 using Reservely.Inventory.Domain.Entities;
-using Reservely.Infrastructure.ApplicationContext;
+using Reservely.Inventory.Infrastructure.Persistence;
+using Reservely.Inventory.Infrastructure.Seeding;
 using Reservely.Infrastructure.Health;
+using Reservely.Reservation.Infrastructure.Persistence;
 using Reserverly.Domain.Constants;
 
 namespace Reservely.API.IntegrationTests.Infrastructure;
@@ -38,31 +43,17 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         try
         {
             await using var scope = Services.CreateAsyncScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+            var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+            var reservation = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
 
-            await dbContext.Database.EnsureDeletedAsync();
-            await dbContext.Database.EnsureCreatedAsync();
+            await auth.Database.EnsureDeletedAsync();
+            await auth.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+            await inventory.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+            await reservation.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
 
-            dbContext.Roles.AddRange(
-                CreateRole(UserRoles.User),
-                CreateRole(UserRoles.Admin));
-            dbContext.Airports.AddRange(
-                new Airport
-                {
-                    Name = "Cairo International Airport",
-                    City = "Cairo",
-                    Country = "Egypt",
-                    Gates = 20
-                },
-                new Airport
-                {
-                    Name = "Heathrow Airport",
-                    City = "London",
-                    Country = "UK",
-                    Gates = 18
-                });
-
-            await dbContext.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<IAuthSeeder>().SeedAsync();
+            await scope.ServiceProvider.GetRequiredService<IInventorySeeder>().SeedAsync();
         }
         finally
         {
@@ -73,7 +64,7 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
     public async Task<(int DepartureId, int ArrivalId)> GetSeededAirportIdsAsync()
     {
         await using var scope = Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var airportIds = await dbContext.Airports
             .OrderBy(airport => airport.Id)
             .Select(airport => airport.Id)
@@ -86,14 +77,14 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
     public async Task<int> CountFlightsAsync()
     {
         await using var scope = Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         return await dbContext.Flights.CountAsync();
     }
 
     public async Task<int> SeedFlightAsync(DateTime departureTime)
     {
         await using var scope = Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var airportIds = await dbContext.Airports
             .OrderBy(airport => airport.Id)
             .Select(airport => airport.Id)
@@ -129,7 +120,7 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
     public async Task<int> GetReservationIdForUserAsync(string userId)
     {
         await using var scope = Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
         return await dbContext.Reservations
             .Where(reservation => reservation.UserId == userId)
             .Select(reservation => reservation.Id)
@@ -139,7 +130,7 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
     public async Task<int?> GetReservationStatusValueAsync(int reservationId)
     {
         await using var scope = Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
         return await dbContext.Reservations
             .Where(reservation => reservation.Id == reservationId)
             .Select(reservation => (int?)reservation.ReservationStatus)
@@ -149,7 +140,7 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
     public async Task DeleteFlightAsync(int flightId)
     {
         await using var scope = Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ReservelyDBContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var flight = await dbContext.Flights.SingleAsync(item => item.Id == flightId);
         dbContext.Flights.Remove(flight);
         await dbContext.SaveChangesAsync();
@@ -181,14 +172,24 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
             {
                 ["Jwt:Secret"] = "integration-tests-only-signing-key-32-characters-minimum",
                 ["Jwt:Issuer"] = "Reservely.IntegrationTests",
-                ["Jwt:Audience"] = "Reservely.IntegrationTests"
+                ["Jwt:Audience"] = "Reservely.IntegrationTests",
+                ["ConnectionStrings:ReservelyDB"] =
+                    "Server=localhost;Database=ReservelyIntegrationTests;Trusted_Connection=True"
             });
         });
         builder.ConfigureTestServices(services =>
         {
-            services.RemoveAll<DbContextOptions<ReservelyDBContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<ReservelyDBContext>>();
-            services.AddDbContext<ReservelyDBContext>(options =>
+            services.RemoveAll<DbContextOptions<AuthDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<AuthDbContext>>();
+            services.RemoveAll<DbContextOptions<InventoryDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<InventoryDbContext>>();
+            services.RemoveAll<DbContextOptions<ReservationDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<ReservationDbContext>>();
+            services.AddDbContext<AuthDbContext>(options =>
+                options.UseSqlite(_connection));
+            services.AddDbContext<InventoryDbContext>(options =>
+                options.UseSqlite(_connection));
+            services.AddDbContext<ReservationDbContext>(options =>
                 options.UseSqlite(_connection));
             services.RemoveAll<IDatabaseReadinessProbe>();
             services.AddSingleton<IDatabaseReadinessProbe>(_databaseReadinessProbe);

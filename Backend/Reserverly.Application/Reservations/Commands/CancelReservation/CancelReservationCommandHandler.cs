@@ -5,6 +5,7 @@ using Reservely.Inventory.Domain.Repositories;
 using Reservely.Reservation.Domain.Authorization;
 using Reservely.Reservation.Domain.Entities;
 using Reservely.Reservation.Domain.Repositories;
+using Reserverly.Application.Reservations.Transactions;
 using Reserverly.Application.Users;
 using Reserverly.Domain.Exceptions;
 
@@ -14,6 +15,7 @@ public sealed class CancelReservationCommandHandler(
     IReservationRepository reservationRepository,
     IFlightRepository flightRepository,
     IReservationAuthorizationService reservationAuthorizationService,
+    IBookingTransactionCoordinator transactionCoordinator,
     IUserContext userContext,
     ILogger<CancelReservationCommandHandler> logger)
     : IRequestHandler<CancelReservationCommand, int>
@@ -30,10 +32,12 @@ public sealed class CancelReservationCommandHandler(
             throw new ForbidenException(nameof(CancelReservationCommand));
         }
 
+        return await transactionCoordinator.ExecuteAsync(async transactionToken =>
+        {
         var reservation = await reservationRepository.GetByIdForUserAsync(
             request.ReservationId,
             currentUser.Id,
-            cancellationToken);
+            transactionToken);
         if (reservation == null)
         {
             throw new NotFoundException(
@@ -74,7 +78,8 @@ public sealed class CancelReservationCommandHandler(
 
         reservation.ReservationStatus = ReservationStatus.Cancelled;
         reservation.UpdatedAt = DateTime.UtcNow;
-        await reservationRepository.UpdateAsync(reservation, cancellationToken);
+        await reservationRepository.UpdateAsync(reservation, transactionToken);
         return reservation.Id;
+        }, cancellationToken);
     }
 }

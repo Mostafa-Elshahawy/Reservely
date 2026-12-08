@@ -1,11 +1,17 @@
 using Microsoft.EntityFrameworkCore;
-using Reservely.Infrastructure.ApplicationContext;
+using Reservely.Auth.Infrastructure.Persistence;
+using Reservely.Inventory.Infrastructure.Persistence;
+using Reservely.Reservation.Infrastructure.Persistence;
 
 namespace Reservely.Infrastructure.Health;
 
-internal sealed class EfDatabaseReadinessProbe(ReservelyDBContext dbContext)
-    : IDatabaseReadinessProbe
+internal sealed class EfDatabaseReadinessProbe(
+    AuthDbContext authContext,
+    InventoryDbContext inventoryContext,
+    ReservationDbContext reservationContext) : IDatabaseReadinessProbe
 {
-    public Task<bool> CanConnectAsync(CancellationToken cancellationToken) =>
-        dbContext.Database.CanConnectAsync(cancellationToken);
+    public async Task<bool> CanConnectAsync(CancellationToken cancellationToken) =>
+        await authContext.Database.CanConnectAsync(cancellationToken) &&
+        await inventoryContext.Database.CanConnectAsync(cancellationToken) &&
+        await reservationContext.Database.CanConnectAsync(cancellationToken);
 }
