@@ -2,9 +2,9 @@
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
+using Reservely.Auth.Domain.Entities;
 using Reserverly.Application.Repositories;
 using Reserverly.Application.Users.Dtos;
-using Reserverly.Domain.Entities;
 
 namespace Reserverly.Application.Users.Commands.Auth;
 public class RegisterUserCommandHandler(ITokenServiceRepository tokenService, IMapper mapper, 

@@ -10,10 +10,12 @@
     <PackageReference Include="AutoMapper" Version="16.3.0" />
     <PackageReference Include="FluentValidation.AspNetCore" Version="11.3.0" />
     <PackageReference Include="MediatR" Version="12.4.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Reserverly.Domain\Reserverly.Domain.csproj" />
+    <ProjectReference Include="..\Services\Auth\Reservely.Auth.Domain\Reservely.Auth.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>

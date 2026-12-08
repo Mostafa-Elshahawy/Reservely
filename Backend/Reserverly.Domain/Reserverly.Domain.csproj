@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <ProjectReference Include="..\Services\Auth\Reservely.Auth.Domain\Reservely.Auth.Domain.csproj" />
   </ItemGroup>
 
 </Project>

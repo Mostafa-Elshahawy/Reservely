@@ -1,5 +1,5 @@
 ﻿using Reserverly.Application.Users.Dtos;
-using Reserverly.Domain.Entities;
+using Reservely.Auth.Domain.Entities;
 
 namespace Reserverly.Application.Repositories;
 

@@ -1,7 +1,7 @@
 ﻿using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
-using Reserverly.Domain.Entities;
+using Reservely.Auth.Domain.Entities;
 using Reserverly.Domain.Exceptions;
 
 namespace Reserverly.Application.Users.Commands.AssignUserRole;

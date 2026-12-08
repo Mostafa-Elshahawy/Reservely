@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Reservely.Auth.Domain.Entities;
 using Reserverly.Domain.Entities;
 
 namespace Reservely.Infrastructure.ApplicationContext;

@@ -2,8 +2,8 @@
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Reservely.Auth.Domain.Entities;
 using Reserverly.Application.Users.Dtos;
-using Reserverly.Domain.Entities;
 
 namespace Reserverly.Application.Users.Queries.GetAllUsers;
 

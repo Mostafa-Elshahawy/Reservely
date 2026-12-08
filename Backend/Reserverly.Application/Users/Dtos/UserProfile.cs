@@ -1,6 +1,6 @@
 ﻿using AutoMapper;
+using Reservely.Auth.Domain.Entities;
 using Reserverly.Application.Users.Commands.Auth;
-using Reserverly.Domain.Entities;
 
 namespace Reserverly.Application.Users.Dtos;
 

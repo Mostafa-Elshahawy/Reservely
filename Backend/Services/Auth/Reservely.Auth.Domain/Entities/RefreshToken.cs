@@ -1,4 +1,4 @@
-﻿namespace Reserverly.Domain.Entities;
+namespace Reservely.Auth.Domain.Entities;
 
 public class RefreshToken
 {
@@ -9,5 +9,4 @@ public class RefreshToken
     public bool IsActive => RevokedOn == null && !IsExpired;
     public DateTime CreatedOn { get; set; }
     public DateTime? RevokedOn { get; set; }
-
 }
