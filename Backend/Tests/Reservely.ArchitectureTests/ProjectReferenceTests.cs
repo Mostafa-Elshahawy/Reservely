@@ -37,14 +37,45 @@ public sealed class ProjectReferenceTests
 
         foreach (var serviceProject in serviceProjects)
         {
+            var ownerRoot = GetOwnerRoot(serviceProject, servicesRoot);
             foreach (var reference in ReadProjectReferences(serviceProject))
             {
                 var referencedProject = Path.GetFullPath(
                     Path.Combine(Path.GetDirectoryName(serviceProject)!, reference));
                 Assert.True(
+                    IsWithin(referencedProject, ownerRoot) ||
                     IsWithin(referencedProject, buildingBlocksRoot),
                     $"{Path.GetFileName(serviceProject)} references disallowed project {reference}.");
             }
+        }
+    }
+
+    [Fact]
+    public void OwnerInfrastructureReferencesOnlyItsDomainProject()
+    {
+        var servicesRoot = Path.Combine(RepositoryPaths.Backend, "Services");
+        var infrastructureProjects = Directory.Exists(servicesRoot)
+            ? Directory.EnumerateFiles(
+                servicesRoot,
+                "*.Infrastructure.csproj",
+                SearchOption.AllDirectories)
+            : [];
+
+        foreach (var infrastructureProject in infrastructureProjects)
+        {
+            var ownerRoot = GetOwnerRoot(infrastructureProject, servicesRoot);
+            var ownerName = Path.GetFileName(ownerRoot);
+            var expectedDomainProject = Path.GetFullPath(Path.Combine(
+                ownerRoot,
+                $"Reservely.{ownerName}.Domain",
+                $"Reservely.{ownerName}.Domain.csproj"));
+            var references = ReadProjectReferences(infrastructureProject)
+                .Select(reference => Path.GetFullPath(Path.Combine(
+                    Path.GetDirectoryName(infrastructureProject)!,
+                    reference)))
+                .ToArray();
+
+            Assert.Equal([expectedDomainProject], references);
         }
     }
 
@@ -60,4 +91,13 @@ public sealed class ProjectReferenceTests
         candidatePath.StartsWith(
             parentPath + Path.DirectorySeparatorChar,
             StringComparison.OrdinalIgnoreCase);
+
+    private static string GetOwnerRoot(string projectPath, string servicesRoot)
+    {
+        var relativePath = Path.GetRelativePath(servicesRoot, projectPath);
+        var ownerName = relativePath.Split(
+            Path.DirectorySeparatorChar,
+            Path.AltDirectorySeparatorChar)[0];
+        return Path.GetFullPath(Path.Combine(servicesRoot, ownerName));
+    }
 }
