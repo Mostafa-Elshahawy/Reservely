@@ -14,7 +14,8 @@ public sealed class ReservationProfile : Profile
                 options => options.MapFrom(source => source.FlightStatusCode))
             .ForMember(
                 destination => destination.Duration,
-                options => options.MapFrom(source => source.Duration.ToString(@"hh\:mm")))
+                options => options.MapFrom(source =>
+                    (source.ArrivalTime - source.DepartureTime).ToString(@"hh\:mm")))
             .ForMember(
                 destination => destination.DepartureAirport,
                 options => options.MapFrom(source => source.DepartureAirportName))

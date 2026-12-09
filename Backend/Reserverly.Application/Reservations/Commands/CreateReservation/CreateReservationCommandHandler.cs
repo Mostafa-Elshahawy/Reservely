@@ -64,7 +64,6 @@ public sealed class CreateReservationCommandHandler(
             Airline = flight.Airline,
             FlightNumber = flight.FlightNumber,
             FlightStatusCode = flight.Status.ToString(),
-            Duration = flight.Duration,
             DepartureLounge = flight.DepartureLounge,
             ArrivalLounge = flight.ArrivalLounge,
             DepartureTime = flight.DepartureTime,

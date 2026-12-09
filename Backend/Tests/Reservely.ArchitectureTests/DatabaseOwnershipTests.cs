@@ -163,7 +163,6 @@ public sealed class DatabaseOwnershipTests
             nameof(ReservationEntity.Airline),
             nameof(ReservationEntity.FlightNumber),
             nameof(ReservationEntity.FlightStatusCode),
-            nameof(ReservationEntity.Duration),
             nameof(ReservationEntity.DepartureLounge),
             nameof(ReservationEntity.ArrivalLounge),
             nameof(ReservationEntity.DepartureTime),
@@ -177,6 +176,41 @@ public sealed class DatabaseOwnershipTests
         };
 
         Assert.All(snapshotProperties, property => Assert.Contains(property, propertyNames));
+        Assert.Null(reservation.FindProperty("Duration"));
+
+        var userId = reservation.FindProperty(nameof(ReservationEntity.UserId));
+        Assert.NotNull(userId);
+        Assert.Equal(450, userId.GetMaxLength());
+        Assert.Contains(
+            reservation.GetIndexes(),
+            index => index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(ReservationEntity.UserId)]));
+        Assert.Contains(
+            reservation.GetIndexes(),
+            index => index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(ReservationEntity.FlightId)]));
+    }
+
+    [Theory]
+    [InlineData("Auth")]
+    [InlineData("Inventory")]
+    [InlineData("Reservation")]
+    public void OwnerDesignTimeFactoryRequiresExplicitConnectionString(string owner)
+    {
+        var factory = Path.Combine(
+            RepositoryPaths.Backend,
+            "Services",
+            owner,
+            $"Reservely.{owner}.Infrastructure",
+            "Persistence",
+            $"{owner}DbContextFactory.cs");
+        var source = File.ReadAllText(factory);
+
+        Assert.Contains(
+            "RESERVELY_DESIGN_TIME_CONNECTION_STRING",
+            source,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("ReservelyDesignTime", source, StringComparison.Ordinal);
     }
 
     [Fact]

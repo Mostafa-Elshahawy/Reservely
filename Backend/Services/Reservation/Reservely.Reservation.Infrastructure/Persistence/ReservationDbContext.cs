@@ -11,7 +11,10 @@ public sealed class ReservationDbContext(DbContextOptions<ReservationDbContext> 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(ReservationPersistence.Schema);
-        modelBuilder.Entity<ReservationEntity>()
-            .ToTable("Reservations", ReservationPersistence.Schema);
+        var reservation = modelBuilder.Entity<ReservationEntity>();
+        reservation.ToTable("Reservations", ReservationPersistence.Schema);
+        reservation.Property(item => item.UserId).HasMaxLength(450);
+        reservation.HasIndex(item => item.UserId);
+        reservation.HasIndex(item => item.FlightId);
     }
 }

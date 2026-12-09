@@ -21,7 +21,7 @@ namespace Reservely.Reservation.Infrastructure.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    UserId = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    UserId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
                     NumberOfSeats = table.Column<int>(type: "int", nullable: false),
                     ReservationDate = table.Column<DateTime>(type: "datetime2", nullable: false),
                     ReservationStatus = table.Column<int>(type: "int", nullable: false),
@@ -31,7 +31,6 @@ namespace Reservely.Reservation.Infrastructure.Migrations
                     Airline = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     FlightNumber = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     FlightStatusCode = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Duration = table.Column<TimeSpan>(type: "time", nullable: false),
                     DepartureLounge = table.Column<int>(type: "int", nullable: false),
                     ArrivalLounge = table.Column<int>(type: "int", nullable: false),
                     DepartureTime = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -49,6 +48,18 @@ namespace Reservely.Reservation.Infrastructure.Migrations
                 {
                     table.PrimaryKey("PK_Reservations", x => x.Id);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Reservations_FlightId",
+                schema: "reservation",
+                table: "Reservations",
+                column: "FlightId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Reservations_UserId",
+                schema: "reservation",
+                table: "Reservations",
+                column: "UserId");
         }
 
         /// <inheritdoc />

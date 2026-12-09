@@ -91,7 +91,6 @@ public sealed class BookingTransactionTests(ReservelyApiFactory factory)
         Airline = "Snapshot Air",
         FlightNumber = "SA200",
         FlightStatusCode = "Scheduled",
-        Duration = TimeSpan.FromHours(2),
         DepartureLounge = 3,
         ArrivalLounge = 7,
         DepartureTime = DateTime.UtcNow.AddDays(3),

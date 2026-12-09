@@ -18,7 +18,6 @@ public class Reservation
     public string Airline { get; init; } = default!;
     public string FlightNumber { get; init; } = default!;
     public string FlightStatusCode { get; init; } = default!;
-    public TimeSpan Duration { get; init; }
     public int DepartureLounge { get; init; }
     public int ArrivalLounge { get; init; }
     public DateTime DepartureTime { get; init; }

@@ -113,6 +113,21 @@ public sealed class TrackedConfigurationTests
         Assert.Contains("$(AuthUser)", script, StringComparison.Ordinal);
         Assert.Contains("$(InventoryUser)", script, StringComparison.Ordinal);
         Assert.Contains("$(ReservationUser)", script, StringComparison.Ordinal);
+        Assert.Contains("CREATE SCHEMA [auth]", script, StringComparison.Ordinal);
+        Assert.Contains("CREATE SCHEMA [inventory]", script, StringComparison.Ordinal);
+        Assert.Contains("CREATE SCHEMA [reservation]", script, StringComparison.Ordinal);
+        Assert.Contains("GRANT CREATE TABLE TO [$(AuthUser)]", script, StringComparison.Ordinal);
+        Assert.Contains("GRANT CREATE TABLE TO [$(InventoryUser)]", script, StringComparison.Ordinal);
+        Assert.Contains("GRANT CREATE TABLE TO [$(ReservationUser)]", script, StringComparison.Ordinal);
+        Assert.Contains("GRANT ALTER ON SCHEMA::[auth] TO [$(AuthUser)]", script, StringComparison.Ordinal);
+        Assert.Contains(
+            "GRANT ALTER ON SCHEMA::[inventory] TO [$(InventoryUser)]",
+            script,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "GRANT ALTER ON SCHEMA::[reservation] TO [$(ReservationUser)]",
+            script,
+            StringComparison.Ordinal);
         Assert.Contains("SCHEMA::[auth] TO [$(AuthUser)]", script, StringComparison.Ordinal);
         Assert.Contains(
             "SCHEMA::[inventory] TO [$(InventoryUser)]",
@@ -128,6 +143,22 @@ public sealed class TrackedConfigurationTests
         Assert.DoesNotContain("SCHEMA::[reservation] TO [$(InventoryUser)]", script, StringComparison.Ordinal);
         Assert.DoesNotContain("SCHEMA::[auth] TO [$(ReservationUser)]", script, StringComparison.Ordinal);
         Assert.DoesNotContain("SCHEMA::[inventory] TO [$(ReservationUser)]", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OwnerMigrationDocumentation_RequiresExplicitTargetConnection()
+    {
+        var readme = File.ReadAllText(Path.Combine(RepositoryRoot, "README.md"));
+
+        Assert.Contains(
+            "RESERVELY_DESIGN_TIME_CONNECTION_STRING",
+            readme,
+            StringComparison.Ordinal);
+        Assert.Equal(
+            3,
+            readme.Split(
+                "--connection $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING",
+                StringSplitOptions.None).Length - 1);
     }
 
     private static string FindRepositoryRoot()

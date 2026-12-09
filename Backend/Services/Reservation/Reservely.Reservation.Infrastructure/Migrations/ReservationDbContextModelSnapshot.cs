@@ -78,9 +78,6 @@ namespace Reservely.Reservation.Infrastructure.Migrations
                     b.Property<DateTime>("DepartureTime")
                         .HasColumnType("datetime2");
 
-                    b.Property<TimeSpan>("Duration")
-                        .HasColumnType("time");
-
                     b.Property<int>("FlightId")
                         .HasColumnType("int");
 
@@ -109,9 +106,14 @@ namespace Reservely.Reservation.Infrastructure.Migrations
 
                     b.Property<string>("UserId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FlightId");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Reservations", "reservation");
                 });
