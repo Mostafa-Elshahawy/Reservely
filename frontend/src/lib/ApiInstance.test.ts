@@ -106,3 +106,14 @@ describe("ApiInstance", () => {
     expect(fetchStub).toHaveBeenCalledTimes(3);
   });
 });
+
+it("LostPostIsNotRetried", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Connection lost")));
+  try {
+    const api = new ApiInstance("http://localhost:5000/api");
+    await expect(api.post("/auth/refresh", undefined)).rejects.toThrow("Connection lost");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

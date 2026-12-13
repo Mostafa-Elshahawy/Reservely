@@ -1,29 +1,27 @@
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+"use client";
 
-interface User {
-    id:string
-    name:string 
-    email:string 
-    isAdmin:boolean 
-    token?:string
+import { useEffect } from "react";
+import { create } from "zustand";
+import type { User } from "../data/models";
+
+export interface AuthResponse {
+  token: string;
+  user: User;
 }
 
-interface AuthState {
-    user: User | null 
-    isAuthenticated: boolean 
-    login: (user:User)=>void 
-    logout: ()=>void
+export function discardLegacyStorage() {
+  try {
+    window.localStorage.removeItem("auth-storage");
+  } catch {
+    // Browsers can block storage. Sessions work entirely in memory.
+  }
 }
 
-export const useAuthStore = create<AuthState>()(
-    persist(
-        (set) => ({
-            user: null,
-            isAuthenticated: false,
-            login: (user: User) => set({ user, isAuthenticated: true }),
-            logout: () => set({ user: null, isAuthenticated: false }),
-        }),
-        { name: 'auth-storage' }
-    )
-)
+export const useAuthStore = create<{ session: AuthResponse | null }>(() => ({
+  session: null,
+}));
+
+export function LegacyAuthCleanup() {
+  useEffect(discardLegacyStorage, []);
+  return null;
+}

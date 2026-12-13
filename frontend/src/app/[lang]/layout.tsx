@@ -1,4 +1,5 @@
 import {Locale, i18n} from '@/i18n/config'
+import { LegacyAuthCleanup } from '@/stores/userAuthStore'
 import { ThemeProvider } from '@/components/providers/theme-provider'
 import type {Metadata} from 'next'
 import '@fontsource-variable/plus-jakarta-sans'
@@ -30,6 +31,7 @@ export default async function RootLayout({children, params}: Readonly<Props>) {
   return (
     <html lang={locale} dir={direction} suppressHydrationWarning>
       <body className={fontClassName}>
+        <LegacyAuthCleanup />
         <ThemeProvider attribute='class' defaultTheme='system' enableSystem disableTransitionOnChange>
           {children}
         </ThemeProvider>

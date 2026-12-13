@@ -1,19 +1,15 @@
-import { columns } from "@/components/dashboard/columns/users-columns";
-import DataTable from "@/components/dashboard/data-table";
+import { UsersTable } from "@/components/dashboard/admin-tables";
 import Sidebar from "@/components/dashboard/sidebar";
-import { getUsers } from "@/data/actions/userActions";
 import withPageDictionary from "@/i18n/hoc";
 
-async function Page() {
-  const users = await getUsers();
-
+function Page() {
   return (
     <section className="flex items-center">
       <aside>
         <Sidebar />
       </aside>
       <div>
-        <DataTable columns={columns} data={users ?? []} />
+        <UsersTable />
       </div>
     </section>
   );

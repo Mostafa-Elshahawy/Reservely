@@ -1,19 +1,15 @@
-import { columns } from "@/components/dashboard/columns/reservations-columns";
-import DataTable from "@/components/dashboard/data-table";
+import { ReservationsTable } from "@/components/dashboard/admin-tables";
 import Sidebar from "@/components/dashboard/sidebar";
-import { getReservations } from "@/data/actions/reservationActions";
 import withPageDictionary from "@/i18n/hoc";
 
-async function Page() {
-  const reservations = await getReservations();
-
+function Page() {
   return (
     <section className="flex items-center">
       <aside>
         <Sidebar />
       </aside>
       <div>
-        <DataTable columns={columns} data={reservations ?? []} />
+        <ReservationsTable />
       </div>
     </section>
   );

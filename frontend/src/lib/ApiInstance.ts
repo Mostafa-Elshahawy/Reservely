@@ -1,5 +1,11 @@
 import { API_BASE_URL } from "../data/services/settings";
 
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`Request failed with status ${status}`);
+  }
+}
+
 export class ApiInstance {
   private readonly baseUrl: string;
   private readonly defaultHeaders: Headers;
@@ -9,6 +15,7 @@ export class ApiInstance {
     baseUrl: string,
     defaultHeaders?: HeadersInit,
     retries: number = 3,
+    private readonly credentials: RequestCredentials = "same-origin",
   ) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.defaultHeaders = new Headers(
@@ -31,6 +38,7 @@ export class ApiInstance {
       new Headers(options.headers).forEach((value, key) => headers.set(key, value));
 
       response = await fetch(url, {
+        credentials: this.credentials,
         ...options,
         headers,
       });
@@ -43,16 +51,11 @@ export class ApiInstance {
     }
 
     if (!response.ok) {
-      const errorText = await response.text();
-      const error = new Error(
-        `Request failed with status ${response.status}: ${errorText}`,
-      );
-
       if (response.status >= 500 && retriesLeft > 0) {
         return this.request<T>(endpoint, options, retriesLeft - 1);
       }
 
-      throw error;
+      throw new ApiError(response.status);
     }
 
     if (response.status === 204) {
@@ -75,7 +78,7 @@ export class ApiInstance {
     return this.request<T>(
       endpoint,
       { method: "POST", body: JSON.stringify(body), headers },
-      this.retries,
+      0,
     );
   }
 
@@ -87,7 +90,7 @@ export class ApiInstance {
     return this.request<T>(
       endpoint,
       { method: "PUT", body: JSON.stringify(body), headers },
-      this.retries,
+      0,
     );
   }
 
@@ -95,7 +98,7 @@ export class ApiInstance {
     endpoint: string,
     headers?: HeadersInit,
   ): Promise<T | undefined> {
-    return this.request<T>(endpoint, { method: "DELETE", headers }, this.retries);
+    return this.request<T>(endpoint, { method: "DELETE", headers }, 0);
   }
 
   async patch<T, B>(
@@ -106,7 +109,7 @@ export class ApiInstance {
     return this.request<T>(
       endpoint,
       { method: "PATCH", body: JSON.stringify(body), headers },
-      this.retries,
+      0,
     );
   }
 }

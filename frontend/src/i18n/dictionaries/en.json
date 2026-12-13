@@ -6,6 +6,10 @@
         "reservations":"Reservations"
     },
     "dashboard":{
+        "loading":"Loading…",
+        "signedOut":"Sign in to view this list.",
+        "forbidden":"You do not have permission to view this list.",
+        "loadFailed":"Could not load this list. Try again later.",
         "total_users":"Total Users",
         "total_flights":"Total Flights",
         "total_bookings":"Total Bookings"
