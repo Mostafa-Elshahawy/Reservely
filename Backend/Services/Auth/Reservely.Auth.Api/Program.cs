@@ -1,7 +1,10 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Reservely.Auth.Api.Features;
+using Reservely.Auth.Api.Security;
 using Reservely.Auth.Domain.Entities;
 using Reservely.Auth.Infrastructure.Persistence;
 using Reservely.Auth.Infrastructure.Seeding;
@@ -29,7 +32,19 @@ public partial class Program
         .AddEntityFrameworkStores<AuthDbContext>();
         builder.Services.AddHealthChecks().AddCheck<AuthDatabaseCheck>("auth-database");
 
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<SigningKeyRing>();
+        builder.Services.AddSingleton<AccessTokenIssuer>();
+        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<SigningKeyRing, TimeProvider>(AccessTokenIssuer.ConfigureBearer);
+        builder.Services.AddAuthorization();
+
         var app = builder.Build();
+        var keys = app.Services.GetRequiredService<SigningKeyRing>();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapDiscovery(keys);
         await using (var scope = app.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
