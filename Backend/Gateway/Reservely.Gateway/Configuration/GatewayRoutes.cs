@@ -5,70 +5,62 @@ namespace Reservely.Gateway.Configuration;
 
 public static class GatewayRoutes
 {
-    private const string LegacyApiCluster = "legacy-api";
-
-    private static readonly string[] RoutePrefixes =
-    [
-        "/api/auth/{**catch-all}",
-        "/api/flight/{**catch-all}",
-        "/api/reservation/{**catch-all}",
-        "/api/user/{**catch-all}",
-        "/api/users/{**catch-all}"
-    ];
+    public const string Auth = "auth";
+    private const string Legacy = "legacy-api";
 
     public static (
         IReadOnlyList<RouteConfig> Routes,
-        IReadOnlyList<ClusterConfig> Clusters) Create(Uri upstreamBaseAddress)
+        IReadOnlyList<ClusterConfig> Clusters) Create(Uri upstreamBaseAddress, Uri authBaseAddress)
     {
-        ArgumentNullException.ThrowIfNull(upstreamBaseAddress);
+        const string user = "/api/user/{userId}/userreservation";
+        List<RouteConfig> routes =
+        [
+            Route(Auth, "GET", "/.well-known/openid-configuration"),
+            Route(Auth, "GET", "/.well-known/jwks.json"),
+            Route(Auth, "GET", "/api/auth/me", "default"),
+            Route(Auth, "GET", "/api/users/users", "Admin"),
+            Route(Auth, "POST", "/api/users/assignRole", "Admin"),
+            Route(Auth, "DELETE", "/api/users/unassignRole", "Admin"),
+            Route(Legacy, "GET", "/api/flight/all"),
+            Route(Legacy, "GET", "/api/flight/get/{id}"),
+            Route(Legacy, "GET", "/api/flight/searchAvailability", limiter: GatewayRateLimitPolicies.PublicSearch),
+            Route(Legacy, "POST", "/api/flight/create", "Admin"),
+            Route(Legacy, "PATCH", "/api/flight/update/{id}", "Admin"),
+            Route(Legacy, "DELETE", "/api/flight/delete/{id}", "Admin"),
+            Route(Legacy, "GET", "/api/reservation/all", "Admin"),
+            Route(Legacy, "GET", "/api/reservation/{id:int}", "Admin"),
+            Route(Legacy, "GET", user + "/all", "User"),
+            Route(Legacy, "GET", user + "/{id:int}", "User"),
+            Route(Legacy, "POST", user + "/create", "User"),
+            Route(Legacy, "PATCH", user + "/cancel/{id}", "User")
+        ];
+        foreach (var action in new[] { "register", "login", "refresh", "logout", "revoke" })
+            routes.Add(Route(Auth, "POST", "/api/auth/" + action, limiter: GatewayRateLimitPolicies.Session));
 
-        if (!upstreamBaseAddress.IsAbsoluteUri ||
-            (upstreamBaseAddress.Scheme != Uri.UriSchemeHttp &&
-             upstreamBaseAddress.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new ArgumentException(
-                "The upstream base address must be an absolute HTTP or HTTPS URI.",
-                nameof(upstreamBaseAddress));
-        }
+        return (routes, [Cluster(Legacy, upstreamBaseAddress), Cluster(Auth, authBaseAddress)]);
+    }
 
-        var routes = new[]
-        {
-            new RouteConfig
-            {
-                RouteId = "public-flight-search",
-                ClusterId = LegacyApiCluster,
-                Order = -1,
-                RateLimiterPolicy = GatewayRateLimitPolicies.PublicSearch,
-                Match = new RouteMatch
-                {
-                    Path = "/api/flight/searchAvailability",
-                    Methods = [HttpMethods.Get]
-                }
-            }
-        }.Concat(RoutePrefixes
-            .Select((path, index) => new RouteConfig
-            {
-                RouteId = $"legacy-api-{index + 1}",
-                ClusterId = LegacyApiCluster,
-                Match = new RouteMatch { Path = path }
-            }))
-            .ToArray();
+    private static RouteConfig Route(string cluster, string method, string path,
+        string policy = "anonymous", string? limiter = null) => new()
+    {
+        RouteId = method + " " + path,
+        ClusterId = cluster,
+        AuthorizationPolicy = policy,
+        RateLimiterPolicy = limiter,
+        Match = new RouteMatch { Path = path, Methods = [method] }
+    };
 
-        var clusters = new[]
+    private static ClusterConfig Cluster(string id, Uri address)
+    {
+        if (!address.IsAbsoluteUri || address.Scheme is not ("http" or "https"))
+            throw new ArgumentException("Expected an absolute HTTP or HTTPS address.", nameof(address));
+        return new ClusterConfig
         {
-            new ClusterConfig
+            ClusterId = id,
+            Destinations = new Dictionary<string, DestinationConfig>
             {
-                ClusterId = LegacyApiCluster,
-                Destinations = new Dictionary<string, DestinationConfig>
-                {
-                    ["primary"] = new()
-                    {
-                        Address = new Uri(upstreamBaseAddress, "/").ToString()
-                    }
-                }
+                ["primary"] = new() { Address = new Uri(address, "/").ToString() }
             }
         };
-
-        return (routes, clusters);
     }
 }

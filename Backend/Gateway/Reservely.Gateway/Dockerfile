@@ -9,6 +9,7 @@ COPY ["Backend/Directory.Build.props", "Backend/"]
 RUN dotnet restore "Backend/Gateway/Reservely.Gateway/Reservely.Gateway.csproj"
 
 FROM restore AS publish
+COPY Backend/BuildingBlocks/Security/ Backend/BuildingBlocks/Security/
 COPY Backend/Gateway/Reservely.Gateway/ Backend/Gateway/Reservely.Gateway/
 RUN dotnet publish "Backend/Gateway/Reservely.Gateway/Reservely.Gateway.csproj" \
     --configuration Release \

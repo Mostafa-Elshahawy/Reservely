@@ -20,6 +20,39 @@ public sealed class GatewayHealthTests
     }
 
     [Fact]
+    public async Task AuthReadinessAndDiscovery()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var api = await StubUpstream.StartAsync(ct);
+        await using var auth = await StubUpstream.StartAsync(ct);
+        auth.IsReady = false;
+        await using var factory = new ReservelyGatewayFactory(api.BaseAddress, auth: auth.BaseAddress);
+        using var client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/.well-known/openid-configuration", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/.well-known/jwks.json", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/.well-known/other", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task InvalidMetadataBlocksReadinessButDiscoveryRemainsPublic()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var api = await StubUpstream.StartAsync(ct);
+        await using var auth = await StubUpstream.StartAsync(ct);
+        auth.MetadataIssuer = "https://other.test";
+        await using var factory = new ReservelyGatewayFactory(api.BaseAddress, auth: auth.BaseAddress);
+        using var client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready", ct)).StatusCode);
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/.well-known/jwks.json", ct)).StatusCode);
+        Assert.Equal(1, auth.RequestCount);
+        Assert.Equal(1, api.RequestCount);
+    }
+
+    [Fact]
     public async Task ReadinessReflectsUpstreamHealth()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

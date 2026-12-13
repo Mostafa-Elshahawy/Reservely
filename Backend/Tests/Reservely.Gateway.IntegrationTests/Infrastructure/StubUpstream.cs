@@ -1,3 +1,7 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -13,6 +17,21 @@ public sealed class StubUpstream : IAsyncDisposable
     private readonly WebApplication _application;
     private int _isReady = 1;
     private int _requestCount;
+    private int _discoveryCount;
+    private static readonly RsaSecurityKey Key = new(RSA.Create(2048)) { KeyId = "active" };
+    public int DiscoveryCount => Volatile.Read(ref _discoveryCount);
+    public bool MetadataUnavailable { get; set; }
+    public string MetadataIssuer { get; set; } = "https://issuer.test";
+
+    public static System.Net.Http.Headers.AuthenticationHeaderValue Bearer(string role, bool expired = false)
+    {
+        var now = DateTime.UtcNow.AddHours(expired ? -1 : 0);
+        Claim[] claims = [new("sub", "abc"), new("email", "a@example.test"), new("role", role), new("jti", "id")];
+        var jwt = new JwtSecurityToken("https://issuer.test", "test", claims, now, now.AddMinutes(10),
+            new SigningCredentials(Key, SecurityAlgorithms.RsaSha256));
+        jwt.Payload["iat"] = EpochTime.GetIntDate(now);
+        return new("Bearer", new JwtSecurityTokenHandler().WriteToken(jwt));
+    }
 
     private StubUpstream(WebApplication application, Uri baseAddress)
     {
@@ -44,6 +63,22 @@ public sealed class StubUpstream : IAsyncDisposable
 
         var application = builder.Build();
         StubUpstream? upstream = null;
+
+        application.MapGet("/.well-known/openid-configuration", () =>
+        {
+            Interlocked.Increment(ref upstream!._discoveryCount);
+            return upstream.MetadataUnavailable ? Results.StatusCode(503) : Results.Json(new
+            {
+                issuer = upstream.MetadataIssuer,
+                jwks_uri = upstream.MetadataIssuer + "/.well-known/jwks.json"
+            });
+        });
+        application.MapGet("/.well-known/jwks.json", () =>
+        {
+            var key = Key.Rsa.ExportParameters(false);
+            return new { keys = new[] { new { kid = Key.KeyId, kty = "RSA", alg = "RS256", use = "sig",
+                n = Base64UrlEncoder.Encode(key.Modulus!), e = Base64UrlEncoder.Encode(key.Exponent!) } } };
+        });
 
         application.MapGet("/health/ready", context =>
         {
@@ -78,7 +113,9 @@ public sealed class StubUpstream : IAsyncDisposable
                 context.Request.Method,
                 context.Request.Path.Value ?? string.Empty,
                 context.Request.QueryString.Value ?? string.Empty,
-                context.Request.Headers["X-Correlation-ID"].ToString()),
+                context.Request.Headers["X-Correlation-ID"].ToString(),
+                context.Request.Headers.Authorization.ToString(),
+                context.Request.Headers.Cookie.ToString()),
                 cancellationToken: context.RequestAborted);
         });
 
@@ -107,4 +144,6 @@ public sealed record UpstreamRequest(
     string Method,
     string Path,
     string QueryString,
-    string CorrelationId);
+    string CorrelationId,
+    string Authorization,
+    string Cookie);

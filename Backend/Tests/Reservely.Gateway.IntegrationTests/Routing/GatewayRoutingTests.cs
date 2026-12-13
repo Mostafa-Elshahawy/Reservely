@@ -48,6 +48,7 @@ public sealed class GatewayRoutingTests
         upstream.CreatedLocationPath = "/api/flight/get/42";
         await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
         using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("Admin");
         using var content = JsonContent.Create(new { airline = "Test Air" });
 
         using var created = await client.PostAsync(

@@ -73,7 +73,7 @@ public sealed class GatewayCorsTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertFrontendOrigin(response);
-        Assert.False(response.Headers.Contains("Access-Control-Allow-Credentials"));
+        Assert.Equal("true", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Credentials")));
         var exposedHeaders = response.Headers
             .GetValues("Access-Control-Expose-Headers")
             .Single();

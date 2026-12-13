@@ -9,6 +9,7 @@ using Reservely.Gateway.Middleware;
 using Reservely.Gateway.RateLimiting;
 using Reservely.Gateway.Responses;
 using Reservely.Gateway.Transforms;
+using Reservely.Security;
 using Yarp.ReverseProxy.Transforms;
 
 namespace Reservely.Gateway;
@@ -23,7 +24,14 @@ public class Program
             .GetRequiredSection(GatewayOptions.SectionName)
             .Get<GatewayOptions>()
             ?? throw new InvalidOperationException("Gateway configuration is required.");
-        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.UpstreamBaseAddress);
+        builder.Services.AddLocalJwt(builder.Configuration);
+        builder.Services.AddAuthorization(options =>
+        {
+            options.AddPolicy("Admin", policy => policy.RequireRole("Admin"));
+            options.AddPolicy("User", policy => policy.RequireRole("User"));
+        });
+        var authBaseAddress = new Uri(builder.Configuration["Jwt:AuthBaseAddress"]!);
+        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.UpstreamBaseAddress, authBaseAddress);
 
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -35,12 +43,21 @@ public class Program
             options.AddPolicy("frontend", policy =>
                 policy
                     .WithOrigins(gatewayOptions.AllowedOrigins)
+                    .AllowCredentials()
                     .AllowAnyHeader()
                     .AllowAnyMethod()
                     .WithExposedHeaders("Retry-After", "X-Correlation-ID"));
         });
         builder.Services.AddRateLimiter(options =>
         {
+            options.AddPolicy(GatewayRateLimitPolicies.Session, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(1)
+                    }));
             options.AddPolicy(GatewayRateLimitPolicies.PublicSearch, context =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -84,6 +101,10 @@ public class Program
                 "self",
                 () => HealthCheckResult.Healthy(),
                 tags: ["live", "ready"])
+            .AddCheck<AuthReadinessHealthCheck>(
+                "auth",
+                tags: ["ready"],
+                timeout: TimeSpan.FromSeconds(2))
             .AddCheck<MonolithReadinessHealthCheck>(
                 "legacy-api",
                 tags: ["ready"],
@@ -122,7 +143,8 @@ public class Program
                 transformBuilderContext.AddResponseTransform(context =>
                     InternalLocationResponseTransform.ApplyAsync(
                         context,
-                        gatewayOptions.UpstreamBaseAddress));
+                        transformBuilderContext.Route.ClusterId == GatewayRoutes.Auth
+                            ? authBaseAddress : gatewayOptions.UpstreamBaseAddress));
             });
 
         var app = builder.Build();
@@ -132,14 +154,17 @@ public class Program
         app.UseMiddleware<RequestSizeLimitMiddleware>();
         app.UseMiddleware<CorrelationIdMiddleware>();
         app.UseRateLimiter();
+        app.UseStatusCodePages();
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.MapHealthChecks("/health/live", new HealthCheckOptions
         {
             Predicate = registration => registration.Tags.Contains("live")
-        });
+        }).AllowAnonymous();
         app.MapHealthChecks("/health/ready", new HealthCheckOptions
         {
             Predicate = registration => registration.Tags.Contains("ready")
-        });
+        }).AllowAnonymous();
         app.MapReverseProxy();
 
         app.Run();

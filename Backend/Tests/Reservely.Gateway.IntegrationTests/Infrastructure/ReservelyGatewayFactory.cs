@@ -6,12 +6,16 @@ namespace Reservely.Gateway.IntegrationTests.Infrastructure;
 public sealed class ReservelyGatewayFactory(
     Uri upstreamBaseAddress,
     int? publicSearchPermitLimit = null,
-    int? publicSearchWindowSeconds = null)
+    int? publicSearchWindowSeconds = null,
+    Uri? auth = null)
     : WebApplicationFactory<Reservely.Gateway.Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("Jwt:AuthBaseAddress", (auth ?? upstreamBaseAddress).ToString());
+        builder.UseSetting("Jwt:Issuer", "https://issuer.test");
+        builder.UseSetting("Jwt:Audience", "test");
         builder.UseSetting("Gateway:UpstreamBaseAddress", upstreamBaseAddress.ToString());
         if (publicSearchPermitLimit is not null)
         {
