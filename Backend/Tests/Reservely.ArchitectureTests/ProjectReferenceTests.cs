@@ -6,6 +6,17 @@ namespace Reservely.ArchitectureTests;
 public sealed class ProjectReferenceTests
 {
     [Fact]
+    public void AuthHostReferencesOnlyAuthProjects()
+    {
+        var root = Path.Combine(RepositoryPaths.Backend, "Services", "Auth");
+        var host = Path.Combine(root, "Reservely.Auth.Api");
+        var references = ReadProjectReferences(Path.Combine(host, "Reservely.Auth.Api.csproj"));
+        Assert.NotEmpty(references);
+        Assert.All(references, reference =>
+            Assert.True(IsWithin(Path.GetFullPath(Path.Combine(host, reference)), root), reference));
+    }
+
+    [Fact]
     public void GatewayHasNoProjectReferences()
     {
         var gatewayProject = Path.Combine(

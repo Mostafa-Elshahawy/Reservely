@@ -13,14 +13,16 @@ internal sealed class AuthSeeder(AuthDbContext dbContext) : IAuthSeeder
 {
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        if (await dbContext.Roles.AnyAsync(cancellationToken))
+        foreach (var name in new[] { "User", "Admin" })
         {
-            return;
+            var role = CreateRole(name);
+            if (!await dbContext.Roles.AnyAsync(
+                    existing => existing.NormalizedName == role.NormalizedName, cancellationToken))
+            {
+                dbContext.Roles.Add(role);
+            }
         }
 
-        dbContext.Roles.AddRange(
-            CreateRole("User"),
-            CreateRole("Admin"));
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
