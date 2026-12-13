@@ -18,6 +18,17 @@ jobs:
     name: Backend
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
+        ports:
+          - 127.0.0.1:1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $MSSQL_SA_PASSWORD -C -Q 'SELECT 1'"
+          --health-interval 5s --health-timeout 5s --health-retries 30
 
     steps:
       - name: Check out repository
@@ -35,6 +46,8 @@ jobs:
         run: dotnet build Backend/Reservely.sln --no-restore
 
       - name: Test backend
+        env:
+          AUTH_TEST_SQL: Server=127.0.0.1,1433;Database=AuthConcurrency;User Id=sa;Password=Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql;TrustServerCertificate=true
         run: >-
           dotnet test Backend/Reservely.sln
           --no-build

@@ -39,9 +39,15 @@ public partial class Program
         builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<SigningKeyRing, TimeProvider>(AccessTokenIssuer.ConfigureBearer);
         builder.Services.AddAuthorization();
+        builder.Services.AddProblemDetails();
+        builder.Services.AddScoped<RefreshSessions>();
 
         var app = builder.Build();
         var keys = app.Services.GetRequiredService<SigningKeyRing>();
+        app.UseExceptionHandler();
+        app.UseStatusCodePages();
+        app.MapSessions();
+        app.MapUsers();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapDiscovery(keys);

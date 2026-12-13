@@ -11,8 +11,13 @@ public sealed class AccessTokenIssuer(SigningKeyRing ring, TimeProvider clock)
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan Skew = TimeSpan.FromSeconds(30);
 
+    internal static bool CanIssue(User user, IReadOnlyCollection<string> roles) =>
+        !string.IsNullOrWhiteSpace(user.Id) && !string.IsNullOrWhiteSpace(user.Email) &&
+        roles.Count > 0 && !roles.Any(string.IsNullOrWhiteSpace);
+
     public string Issue(User user, IReadOnlyCollection<string> roles)
     {
+        if (!CanIssue(user, roles)) throw new ArgumentException("Incomplete account claims.");
         var now = clock.GetUtcNow().UtcDateTime;
         List<Claim> claims =
         [

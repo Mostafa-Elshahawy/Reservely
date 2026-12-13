@@ -10,6 +10,9 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options)
 {
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<RefreshFamily> RefreshFamilies => Set<RefreshFamily>();
+    public DbSet<SessionToken> SessionTokens => Set<SessionToken>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -27,6 +30,16 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options)
             .ToTable("AspNetRoleClaims", AuthPersistence.Schema);
         modelBuilder.Entity<IdentityUserToken<string>>()
             .ToTable("AspNetUserTokens", AuthPersistence.Schema);
+        modelBuilder.Entity<RefreshFamily>(entity =>
+        {
+            entity.HasOne<User>().WithMany().HasForeignKey(f => f.UserId);
+        });
+        modelBuilder.Entity<SessionToken>(entity =>
+        {
+            entity.HasOne<RefreshFamily>().WithMany().HasForeignKey(t => t.FamilyId);
+            entity.Property(t => t.Digest).IsUnicode(false).HasMaxLength(64);
+            entity.HasIndex(t => t.Digest).IsUnique();
+        });
         modelBuilder.Entity<RefreshToken>(entity =>
         {
             entity.ToTable("RefreshTokens", AuthPersistence.Schema);
