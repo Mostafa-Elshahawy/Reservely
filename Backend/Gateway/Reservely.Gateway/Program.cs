@@ -150,6 +150,18 @@ public class Program
         var app = builder.Build();
 
         app.UseRouting();
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api/auth"))
+            {
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    return Task.CompletedTask;
+                });
+            }
+            await next(context);
+        });
         app.UseCors("frontend");
         app.UseMiddleware<RequestSizeLimitMiddleware>();
         app.UseMiddleware<CorrelationIdMiddleware>();

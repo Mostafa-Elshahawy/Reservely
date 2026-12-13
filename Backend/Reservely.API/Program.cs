@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.Mvc;
 using Reservely.API.Extensions;
 using Reservely.API.Middlewares;
 using Reservely.Infrastructure.Extensions;
 using Reservely.Infrastructure.Health;
 using Reservely.Infrastructure.Seeders;
+using Reservely.Security;
 using Reserverly.Application.Extensions;
 using Serilog;
 
@@ -24,6 +24,7 @@ public class Program
                 "self",
                 () => HealthCheckResult.Healthy(),
                 tags: ["live", "ready"])
+            .AddCheck<SigningKeysHealthCheck>("signing-keys", tags: ["ready"])
             .AddCheck<DatabaseReadinessHealthCheck>(
                 "database",
                 tags: ["ready"],
@@ -32,15 +33,6 @@ public class Program
         builder.AddPresentation();
         builder.Services.AddApplication();
         builder.Services.AddInfrastructure(builder.Configuration);
-        builder.Services.AddCors(options =>
-        {
-            options.AddDefaultPolicy(builder =>
-            {
-                builder.AllowAnyOrigin()
-                       .AllowAnyMethod()
-                       .AllowAnyHeader();
-            });
-        });
 
         var app = builder.Build();
 
@@ -62,9 +54,6 @@ public class Program
             app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "v1"));
         }
 
-        app.UseHttpsRedirection();
-
-        app.UseCors();
         app.UseAuthentication();
         app.UseAuthorization();
 
@@ -80,4 +69,13 @@ public class Program
 
         app.Run();
     }
+}
+
+internal sealed class SigningKeysHealthCheck(PublicKeyCache keys) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context, CancellationToken cancellationToken = default) =>
+        await keys.EnsureAsync(null, cancellationToken)
+            ? HealthCheckResult.Healthy()
+            : HealthCheckResult.Unhealthy("No usable Auth signing keys.");
 }

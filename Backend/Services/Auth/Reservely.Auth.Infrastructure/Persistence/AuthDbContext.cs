@@ -8,8 +8,6 @@ namespace Reservely.Auth.Infrastructure.Persistence;
 public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options)
     : IdentityDbContext<User>(options)
 {
-    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
-
     public DbSet<RefreshFamily> RefreshFamilies => Set<RefreshFamily>();
     public DbSet<SessionToken> SessionTokens => Set<SessionToken>();
 
@@ -39,14 +37,6 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options)
             entity.HasOne<RefreshFamily>().WithMany().HasForeignKey(t => t.FamilyId);
             entity.Property(t => t.Digest).IsUnicode(false).HasMaxLength(64);
             entity.HasIndex(t => t.Digest).IsUnique();
-        });
-        modelBuilder.Entity<RefreshToken>(entity =>
-        {
-            entity.ToTable("RefreshTokens", AuthPersistence.Schema);
-            entity.HasOne<User>()
-                .WithMany(user => user.RefreshTokens)
-                .HasForeignKey("UserId")
-                .IsRequired();
         });
     }
 }

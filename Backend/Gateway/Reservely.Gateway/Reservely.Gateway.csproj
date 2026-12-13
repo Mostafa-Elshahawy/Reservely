@@ -13,4 +13,7 @@
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Reservely.Gateway.IntegrationTests" />
+  </ItemGroup>
 </Project>

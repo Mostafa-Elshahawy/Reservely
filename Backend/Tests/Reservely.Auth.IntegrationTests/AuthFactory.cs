@@ -10,7 +10,7 @@ using Reservely.Auth.Infrastructure.Persistence;
 namespace Reservely.Auth.IntegrationTests;
 
 internal sealed class AuthFactory(SqliteConnection? connection, TestKeys? keys = null, string activeKid = "old",
-    string? database = null, bool sqlServer = false) : WebApplicationFactory<Api.Program>
+    string? database = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? barrier = null) : WebApplicationFactory<Api.Program>
 {
     private readonly TestKeys ring = keys ?? new TestKeys();
 
@@ -32,9 +32,8 @@ internal sealed class AuthFactory(SqliteConnection? connection, TestKeys? keys =
         builder.UseSetting("Jwt:PublicKeys:0:Path", ring.PathFor("old.pub"));
         builder.UseSetting("Jwt:PublicKeys:1:Kid", "new");
         builder.UseSetting("Jwt:PublicKeys:1:Path", ring.PathFor("new.pub"));
-        if (sqlServer)
+        if (barrier != null)
         {
-            var barrier = new RefreshBarrier();
             builder.ConfigureServices(services =>
                 services.ConfigureDbContext<AuthDbContext>(options => options.AddInterceptors(barrier)));
             return;

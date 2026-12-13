@@ -3,7 +3,7 @@ using Reservely.Security;
 
 namespace Reservely.Gateway.Health;
 
-public sealed class AuthReadinessHealthCheck(
+internal sealed class AuthReadinessHealthCheck(
     IHttpClientFactory factory, PublicKeyCache keys) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(

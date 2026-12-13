@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
 using Reservely.Auth.Api.Security;
 using Reservely.Auth.Domain.Entities;
 using Reservely.Auth.Infrastructure.Persistence;
@@ -17,6 +18,7 @@ public abstract class AuthHttpTest : IAsyncLifetime
     protected const string Password = "Password123!";
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory();
+    private readonly RefreshBarrier barrier = new();
     private AuthFactory factory = null!;
     protected HttpClient Client { get; private set; } = null!;
     protected virtual string? SqlServer => null;
@@ -24,7 +26,7 @@ public abstract class AuthHttpTest : IAsyncLifetime
     public ValueTask InitializeAsync()
     {
         factory = new AuthFactory(null, database: SqlServer ?? $"Data Source={directory.FullName}/test.db;Pooling=False",
-            sqlServer: SqlServer != null);
+            barrier: SqlServer != null ? barrier : null);
         Client = factory.CreateClient(new() { HandleCookies = false });
         Client.DefaultRequestHeaders.Add("X-Reservely-Request", "1");
         return ValueTask.CompletedTask;
@@ -57,10 +59,19 @@ public abstract class AuthHttpTest : IAsyncLifetime
         return Client.SendAsync(request, Ct);
     }
 
+    protected static string ScopedHeader(HttpResponseMessage response)
+    {
+        var headers = response.Headers.GetValues("Set-Cookie").ToArray();
+        var legacy = Assert.Single(headers, h => SetCookieHeaderValue.Parse(h).Path == "/");
+        Assert.StartsWith("refreshToken=;", legacy);
+        Assert.True(SetCookieHeaderValue.Parse(legacy).Expires < DateTimeOffset.UtcNow);
+        return Assert.Single(headers, h => SetCookieHeaderValue.Parse(h).Path == "/api/auth");
+    }
+
     protected static string Cookie(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return Assert.Single(response.Headers.GetValues("Set-Cookie")).Split(';')[0];
+        return ScopedHeader(response).Split(';')[0];
     }
 
     protected async Task Authenticate(HttpResponseMessage response)
@@ -74,6 +85,7 @@ public abstract class AuthHttpTest : IAsyncLifetime
     {
         var cookie = Cookie(await Register());
         var results = await Task.WhenAll(Session(cookie), Session(cookie));
+        if (SqlServer != null) Assert.True(barrier.BothArrived);
         var winner = Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.Unauthorized);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Session(Cookie(winner))).StatusCode);
@@ -92,7 +104,7 @@ public sealed class AuthEndpointsTests : AuthHttpTest
         {
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
-            var header = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+            var header = ScopedHeader(response);
             Assert.StartsWith("refreshToken=", header);
             Assert.DoesNotContain("domain=", header, StringComparison.OrdinalIgnoreCase);
             foreach (var flag in new[] { "secure", "httponly", "samesite=lax", "path=/api/auth", "expires=" })

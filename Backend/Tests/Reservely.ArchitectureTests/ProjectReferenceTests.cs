@@ -5,6 +5,18 @@ namespace Reservely.ArchitectureTests;
 
 public sealed class ProjectReferenceTests
 {
+    [Theory]
+    [InlineData("Reservely.API")]
+    [InlineData("Reservely.Infrastructure")]
+    [InlineData("Reserverly.Application")]
+    [InlineData("Reserverly.Domain")]
+    public void LegacyHasNoAuthDependencies(string project)
+    {
+        var path = Path.Combine(RepositoryPaths.Backend, project, project + ".csproj");
+        Assert.DoesNotContain("Reservely.Auth.", File.ReadAllText(path));
+        Assert.DoesNotContain("AspNetCore.Identity", File.ReadAllText(path));
+    }
+
     [Fact]
     public void AuthHostReferencesOnlyAuthProjects()
     {

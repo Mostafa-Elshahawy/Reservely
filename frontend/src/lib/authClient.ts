@@ -10,6 +10,15 @@ const gateway = new ApiInstance(
 );
 const sessionHeaders = { "X-Reservely-Request": "1" };
 let renewal: Promise<AuthResponse> | undefined;
+let writes: Promise<void> = Promise.resolve();
+
+// Serialize HTTP responses as well as store updates because each POST can change the cookie.
+function writeSession<T>(action: () => Promise<T>): Promise<T> {
+  const result = writes.then(action);
+  writes = result.then(() => undefined, () => undefined);
+  return result;
+}
+
 // A remount must not replay a possibly consumed cookie after a lost response.
 // Only an explicit session request or page reload should try again.
 let restoreFailure: Error | undefined;
@@ -34,26 +43,30 @@ async function start(path: string, input?: Credentials): Promise<AuthResponse> {
   return session;
 }
 
-export const register = (input: Required<UserInput>) => start("/auth/register", input);
-export const login = (input: Credentials) => start("/auth/login", input);
+export const register = (input: Required<UserInput>) => writeSession(() => start("/auth/register", input));
+export const login = (input: Credentials) => writeSession(() => start("/auth/login", input));
 
 export async function refresh(): Promise<AuthResponse> {
   requireBrowser();
-  renewal ??= start("/auth/refresh")
-    .catch(error => {
-      clearSession(error);
+  renewal ??= writeSession(async () => {
+    try {
+      return await start("/auth/refresh");
+    } catch (error) {
+      clearSession(error instanceof Error ? error : new Error("Session refresh failed"));
       throw error;
-    })
-    .finally(() => { renewal = undefined; });
+    } finally {
+      renewal = undefined;
+    }
+  });
   return renewal;
 }
 
 async function end(path: string) {
   requireBrowser();
-  // A pending rotation can replace the cookie. End the resulting session.
-  if (renewal) await renewal.catch(() => undefined);
-  clearSession(new ApiError(401));
-  await gateway.post(path, undefined, sessionHeaders);
+  await writeSession(async () => {
+    clearSession(new ApiError(401));
+    await gateway.post(path, undefined, sessionHeaders);
+  });
 }
 
 export const logout = () => end("/auth/logout");

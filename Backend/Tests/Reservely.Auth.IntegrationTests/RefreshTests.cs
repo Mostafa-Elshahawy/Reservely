@@ -12,6 +12,29 @@ namespace Reservely.Auth.IntegrationTests;
 public sealed class RefreshTests : AuthHttpTest
 {
     [Fact]
+    public async Task SessionReplacesLegacyRootCookieAndRotatesOnlyTheScopedCookie()
+    {
+        var refresh = new Uri("https://gateway.test/api/auth/refresh");
+        var jar = new CookieContainer();
+        void Apply(HttpResponseMessage response)
+        {
+            response.EnsureSuccessStatusCode();
+            foreach (var header in response.Headers.GetValues("Set-Cookie"))
+                jar.SetCookies(refresh, header);
+        }
+
+        jar.SetCookies(refresh, "refreshToken=legacy; Path=/; Secure; HttpOnly");
+        Apply(await Register());
+        Assert.Empty(jar.GetCookieHeader(new Uri(refresh, "/api/flight")));
+        var cookie = jar.GetCookieHeader(refresh);
+        Assert.StartsWith("refreshToken=", cookie);
+        Apply(await Session(cookie));
+        Assert.NotEqual(cookie, jar.GetCookieHeader(refresh));
+        Apply(await Session(jar.GetCookieHeader(refresh), "logout"));
+        Assert.Empty(jar.GetCookieHeader(refresh));
+    }
+
+    [Fact]
     public async Task ReplayRevokesOnlyOneFamily()
     {
         var initial = await Register();
@@ -20,9 +43,9 @@ public sealed class RefreshTests : AuthHttpTest
         var rotated = await Session(cookie);
         var successor = Cookie(rotated);
         Assert.NotEqual(cookie, successor);
-        var expiry = SetCookieHeaderValue.Parse(initial.Headers.GetValues("Set-Cookie").Single()).Expires!.Value;
+        var expiry = SetCookieHeaderValue.Parse(ScopedHeader(initial)).Expires!.Value;
         Assert.InRange(expiry, DateTimeOffset.UtcNow.AddDays(10).AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(10));
-        Assert.Equal(expiry, SetCookieHeaderValue.Parse(rotated.Headers.GetValues("Set-Cookie").Single()).Expires);
+        Assert.Equal(expiry, SetCookieHeaderValue.Parse(ScopedHeader(rotated)).Expires);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Session(cookie)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Session(successor)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Session(secondDevice)).StatusCode);
@@ -47,7 +70,7 @@ public sealed class RefreshTests : AuthHttpTest
             var result = await Session(value);
             Assert.Equal(HttpStatusCode.Unauthorized, result.StatusCode);
             Assert.True(result.Headers.CacheControl?.NoStore);
-            Assert.StartsWith("refreshToken=;", Assert.Single(result.Headers.GetValues("Set-Cookie")));
+            Assert.StartsWith("refreshToken=;", ScopedHeader(result));
         }
     }
 
@@ -62,7 +85,7 @@ public sealed class RefreshTests : AuthHttpTest
         {
             var result = await Session(value, action);
             Assert.Equal(HttpStatusCode.NoContent, result.StatusCode);
-            Assert.StartsWith("refreshToken=;", Assert.Single(result.Headers.GetValues("Set-Cookie")));
+            Assert.StartsWith("refreshToken=;", ScopedHeader(result));
         }
         Assert.Equal(HttpStatusCode.Unauthorized, (await Session(successor)).StatusCode);
     }
@@ -104,6 +127,7 @@ internal sealed class RefreshBarrier : DbCommandInterceptor
 {
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int arrivals;
+    public bool BothArrived => ready.Task.IsCompletedSuccessfully;
 
     public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
         DbCommand command, CommandEventData eventData, InterceptionResult<int> result,

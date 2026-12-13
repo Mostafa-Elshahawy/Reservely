@@ -1,7 +1,4 @@
-:setvar AuthUser "reservely_auth"
-:setvar InventoryUser "reservely_inventory"
-:setvar ReservationUser "reservely_reservation"
-
+-- SQLCMD variables AuthUser, InventoryUser and ReservationUser must identify existing users.
 SET NOCOUNT ON;
 
 IF SCHEMA_ID(N'auth') IS NULL
@@ -18,9 +15,9 @@ IF USER_ID(N'$(InventoryUser)') IS NULL
 IF USER_ID(N'$(ReservationUser)') IS NULL
     THROW 50002, 'Reservation database user must already exist.', 1;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[auth] TO [$(AuthUser)];
-GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[inventory] TO [$(InventoryUser)];
-GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[reservation] TO [$(ReservationUser)];
+GRANT SELECT, INSERT, UPDATE, DELETE, REFERENCES ON SCHEMA::[auth] TO [$(AuthUser)];
+GRANT SELECT, INSERT, UPDATE, DELETE, REFERENCES ON SCHEMA::[inventory] TO [$(InventoryUser)];
+GRANT SELECT, INSERT, UPDATE, DELETE, REFERENCES ON SCHEMA::[reservation] TO [$(ReservationUser)];
 
 GRANT CREATE TABLE TO [$(AuthUser)];
 GRANT CREATE TABLE TO [$(InventoryUser)];

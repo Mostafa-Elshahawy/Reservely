@@ -1,37 +1,34 @@
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Reservely.API;
-using Reservely.Auth.Domain.Entities;
-using Reservely.Auth.Infrastructure.Persistence;
-using Reservely.Auth.Infrastructure.Seeding;
+using Reservely.Gateway.IntegrationTests.Infrastructure;
 using Reservely.Inventory.Domain.Entities;
 using Reservely.Inventory.Infrastructure.Persistence;
 using Reservely.Inventory.Infrastructure.Seeding;
 using Reservely.Infrastructure.Health;
 using Reservely.Reservation.Infrastructure.Persistence;
-using Reserverly.Domain.Constants;
 
 namespace Reservely.API.IntegrationTests.Infrastructure;
 
 public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    public Uri? AuthAddress { get; init; }
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly SemaphoreSlim _databaseLock = new(1, 1);
     private readonly TestDatabaseReadinessProbe _databaseReadinessProbe = new();
+    private StubUpstream? _issuer;
     private HttpClient? _hostClient;
 
     public async ValueTask InitializeAsync()
     {
         await _connection.OpenAsync();
+        if (AuthAddress == null) _issuer = await StubUpstream.StartAsync(TestContext.Current.CancellationToken);
         _hostClient = CreateClient();
 
         await ResetDatabaseAsync();
@@ -43,16 +40,13 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         try
         {
             await using var scope = Services.CreateAsyncScope();
-            var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
             var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
             var reservation = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
 
-            await auth.Database.EnsureDeletedAsync();
-            await auth.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+            await inventory.Database.EnsureDeletedAsync();
             await inventory.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
             await reservation.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
 
-            await scope.ServiceProvider.GetRequiredService<IAuthSeeder>().SeedAsync();
             await scope.ServiceProvider.GetRequiredService<IInventorySeeder>().SeedAsync();
         }
         finally
@@ -146,47 +140,21 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         await dbContext.SaveChangesAsync();
     }
 
-    public async Task PromoteToAdminAsync(string email)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
-        var user = await userManager.FindByEmailAsync(email)
-            ?? throw new InvalidOperationException($"Missing test user {email}.");
-        await userManager.AddToRoleAsync(user, UserRoles.Admin);
-    }
-
     public void SetDatabaseReady(bool isReady) =>
         _databaseReadinessProbe.IsReady = isReady;
-
-    private static IdentityRole CreateRole(string name) => new(name)
-    {
-        NormalizedName = name.ToUpperInvariant()
-    };
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.ConfigureAppConfiguration((_, configuration) =>
-        {
-            configuration.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Jwt:Secret"] = "integration-tests-only-signing-key-32-characters-minimum",
-                ["Jwt:Issuer"] = "Reservely.IntegrationTests",
-                ["Jwt:Audience"] = "Reservely.IntegrationTests",
-                ["ConnectionStrings:ReservelyDB"] =
-                    "Server=localhost;Database=ReservelyIntegrationTests;Trusted_Connection=True"
-            });
-        });
+        builder.UseSetting("Jwt:AuthBaseAddress", (AuthAddress ?? _issuer!.BaseAddress).ToString());
+        builder.UseSetting("Jwt:Issuer", AuthAddress == null ? "https://issuer.test" : "https://gateway.test");
+        builder.UseSetting("Jwt:Audience", AuthAddress == null ? "test" : "reservely-test");
         builder.ConfigureTestServices(services =>
         {
-            services.RemoveAll<DbContextOptions<AuthDbContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<AuthDbContext>>();
             services.RemoveAll<DbContextOptions<InventoryDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<InventoryDbContext>>();
             services.RemoveAll<DbContextOptions<ReservationDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<ReservationDbContext>>();
-            services.AddDbContext<AuthDbContext>(options =>
-                options.UseSqlite(_connection));
             services.AddDbContext<InventoryDbContext>(options =>
                 options.UseSqlite(_connection));
             services.AddDbContext<ReservationDbContext>(options =>
@@ -202,5 +170,6 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         _databaseLock.Dispose();
         await _connection.DisposeAsync();
         await base.DisposeAsync();
+        if (_issuer != null) await _issuer.DisposeAsync();
     }
 }

@@ -1,5 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
-using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 
 namespace Reserverly.Application.Users;
 
@@ -22,9 +21,9 @@ public class UserContext(IHttpContextAccessor httpContextAccessor) : IUserContex
             return null;
         }
 
-        var userId = user.FindFirst(ClaimTypes.NameIdentifier)!.Value;
-        var email = user.FindFirst(ClaimTypes.Email)!.Value;
-        var roles = user.Claims.Where(c => c.Type == ClaimTypes.Role)!.Select(c => c.Value);
+        var userId = user.FindFirst("sub")!.Value;
+        var email = user.FindFirst("email")!.Value;
+        var roles = user.Claims.Where(c => c.Type == "role")!.Select(c => c.Value);
 
         return new CurrentUser(userId, email, roles);
     }

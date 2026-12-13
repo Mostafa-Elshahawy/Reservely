@@ -1,29 +1,27 @@
 using System.Net;
-using System.Net.Http.Headers;
+using Reservely.Gateway.IntegrationTests.Infrastructure;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Reservely.API.IntegrationTests.Infrastructure;
 
 namespace Reservely.API.IntegrationTests.Reservations;
 
+[Collection(nameof(ReservelyApiFactory))]
 public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
     : IClassFixture<ReservelyApiFactory>, IAsyncLifetime
 {
-    private const string Password = "Test123!";
-
     [Fact]
     public async Task Create_ReturnsDurableFlightSnapshotValues()
     {
         using var client = factory.CreateClient();
         var cancellationToken = TestContext.Current.CancellationToken;
-        var user = await RegisterAsync(client, "snapshot", cancellationToken);
-        Authorize(client, user.Token);
+        var user = AuthorizeUser(client);
         var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
 
-        await CreateReservationAsync(client, user.Id, flightId, cancellationToken);
+        await CreateReservationAsync(client, user, flightId, cancellationToken);
 
         using var response = await client.GetAsync(
-            $"/api/user/{user.Id}/userreservation/all",
+            $"/api/user/{user}/userreservation/all",
             cancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -49,11 +47,10 @@ public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
     {
         using var client = factory.CreateClient();
         var cancellationToken = TestContext.Current.CancellationToken;
-        var user = await RegisterAsync(client, "route-mismatch", cancellationToken);
-        Authorize(client, user.Token);
+        var user = AuthorizeUser(client);
 
         using var response = await client.GetAsync(
-            $"/api/user/not-{user.Id}/userreservation/all",
+            $"/api/user/not-{user}/userreservation/all",
             cancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -64,21 +61,19 @@ public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
     {
         using var ownerClient = factory.CreateClient();
         var cancellationToken = TestContext.Current.CancellationToken;
-        var owner = await RegisterAsync(ownerClient, "owner", cancellationToken);
-        Authorize(ownerClient, owner.Token);
+        var owner = AuthorizeUser(ownerClient);
         var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
         var reservationId = await CreateReservationAsync(
             ownerClient,
-            owner.Id,
+            owner,
             flightId,
             cancellationToken);
 
         using var otherClient = factory.CreateClient();
-        var other = await RegisterAsync(otherClient, "other", cancellationToken);
-        Authorize(otherClient, other.Token);
+        var other = AuthorizeUser(otherClient);
 
         using var response = await otherClient.GetAsync(
-            $"/api/user/{other.Id}/userreservation/{reservationId}",
+            $"/api/user/{other}/userreservation/{reservationId}",
             cancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -89,20 +84,16 @@ public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
     {
         using var userClient = factory.CreateClient();
         var cancellationToken = TestContext.Current.CancellationToken;
-        var owner = await RegisterAsync(userClient, "admin-read-owner", cancellationToken);
-        Authorize(userClient, owner.Token);
+        var owner = AuthorizeUser(userClient);
         var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
         var reservationId = await CreateReservationAsync(
             userClient,
-            owner.Id,
+            owner,
             flightId,
             cancellationToken);
 
         using var adminClient = factory.CreateClient();
-        var admin = await RegisterAsync(adminClient, "admin", cancellationToken);
-        await factory.PromoteToAdminAsync(admin.Email);
-        var adminToken = await LoginAsync(adminClient, admin.Email, cancellationToken);
-        Authorize(adminClient, adminToken);
+        adminClient.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("Admin");
 
         using var response = await adminClient.GetAsync(
             $"/api/reservation/{reservationId}",
@@ -116,18 +107,17 @@ public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
     {
         using var client = factory.CreateClient();
         var cancellationToken = TestContext.Current.CancellationToken;
-        var user = await RegisterAsync(client, "deleted-flight", cancellationToken);
-        Authorize(client, user.Token);
+        var user = AuthorizeUser(client);
         var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
         var reservationId = await CreateReservationAsync(
             client,
-            user.Id,
+            user,
             flightId,
             cancellationToken);
         await factory.DeleteFlightAsync(flightId);
 
         using var response = await client.PatchAsync(
-            $"/api/user/{user.Id}/userreservation/cancel/{reservationId}",
+            $"/api/user/{user}/userreservation/cancel/{reservationId}",
             null,
             cancellationToken);
 
@@ -158,47 +148,10 @@ public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
         return await factory.GetReservationIdForUserAsync(userId);
     }
 
-    private static async Task<RegisteredUser> RegisterAsync(
-        HttpClient client,
-        string prefix,
-        CancellationToken cancellationToken)
+    private static string AuthorizeUser(HttpClient client)
     {
-        var email = TestData.UniqueEmail(prefix);
-        using var response = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            firstName = "Reservation",
-            lastName = "Tester",
-            email,
-            password = Password
-        }, cancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        using var body = JsonDocument.Parse(
-            await response.Content.ReadAsStringAsync(cancellationToken));
-        return new RegisteredUser(
-            body.RootElement.GetProperty("user").GetProperty("id").GetString()!,
-            email,
-            body.RootElement.GetProperty("token").GetString()!);
+        var id = Guid.NewGuid().ToString();
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User", subject: id);
+        return id;
     }
-
-    private static async Task<string> LoginAsync(
-        HttpClient client,
-        string email,
-        CancellationToken cancellationToken)
-    {
-        using var response = await client.PostAsJsonAsync("/api/auth/login", new
-        {
-            email,
-            password = Password
-        }, cancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = JsonDocument.Parse(
-            await response.Content.ReadAsStringAsync(cancellationToken));
-        return body.RootElement.GetProperty("token").GetString()!;
-    }
-
-    private static void Authorize(HttpClient client, string token) =>
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-    private sealed record RegisteredUser(string Id, string Email, string Token);
 }

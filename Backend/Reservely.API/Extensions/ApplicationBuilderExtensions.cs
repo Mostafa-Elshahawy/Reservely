@@ -1,9 +1,8 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Reservely.Security;
 using Microsoft.OpenApi;
 using Reservely.API.Middlewares;
 using Serilog;
-using System.Text;
 
 namespace Reservely.API.Extensions;
 public static class ServiceCollectionExtensions
@@ -12,23 +11,11 @@ public static class ServiceCollectionExtensions
     {
         builder.Services.AddControllers();
 
-        builder.Services.AddAuthentication(options =>
-        {
-            options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-            options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-        }).AddJwtBearer(options =>
-        {
-            options.TokenValidationParameters = new TokenValidationParameters
-            {
-                ValidateIssuer = true,
-                ValidateAudience = true,
-                ValidateLifetime = true,
-                ValidateIssuerSigningKey = true,
-                ValidIssuer = builder.Configuration["Jwt:Issuer"],
-                ValidAudience = builder.Configuration["Jwt:Audience"],
-                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Secret"]!))
-            };
-        });
+        builder.Services.AddLocalJwt(builder.Configuration);
+        builder.Services.AddAuthorization(options =>
+            options.AddPolicy("InventoryWrite", policy => policy
+                .RequireRole("Admin")
+                .RequireClaim("scope", "inventory.write")));
 
         builder.Services.AddEndpointsApiExplorer();
 

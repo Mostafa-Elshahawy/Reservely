@@ -4,7 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Reservely.Security;
 
-public sealed class PublicKeyCache(HttpClient http, string issuer, TimeProvider clock) : BackgroundService
+internal sealed class PublicKeyCache(HttpClient http, string issuer, TimeProvider clock) : BackgroundService
 {
     private static readonly TimeSpan Refresh = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(15);
@@ -41,7 +41,8 @@ public sealed class PublicKeyCache(HttpClient http, string issuer, TimeProvider 
                     current = new Snapshot(clock.GetUtcNow(), keys);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or
-                    JsonException or CryptographicException or FormatException or ArgumentException or InvalidDataException)
+                    JsonException or CryptographicException or FormatException or ArgumentException or InvalidDataException or
+                    InvalidOperationException { InnerException: ArgumentException }) // Unsupported HTTP charset.
                 {
                     // Preserve the last verified snapshot only until its original hard deadline.
                     cancellationToken.ThrowIfCancellationRequested();

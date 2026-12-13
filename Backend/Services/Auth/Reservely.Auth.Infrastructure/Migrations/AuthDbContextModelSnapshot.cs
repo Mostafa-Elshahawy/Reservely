@@ -179,38 +179,6 @@ namespace Reservely.Auth.Infrastructure.Migrations
                     b.ToTable("RefreshFamilies", "auth");
                 });
 
-            modelBuilder.Entity("Reservely.Auth.Domain.Entities.RefreshToken", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedOn")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime>("ExpiresOn")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("RevokedOn")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Token")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(450)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("RefreshTokens", "auth");
-                });
-
             modelBuilder.Entity("Reservely.Auth.Domain.Entities.SessionToken", b =>
                 {
                     b.Property<long>("Id")
@@ -374,15 +342,6 @@ namespace Reservely.Auth.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Reservely.Auth.Domain.Entities.RefreshToken", b =>
-                {
-                    b.HasOne("Reservely.Auth.Domain.Entities.User", null)
-                        .WithMany("RefreshTokens")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Reservely.Auth.Domain.Entities.SessionToken", b =>
                 {
                     b.HasOne("Reservely.Auth.Domain.Entities.RefreshFamily", null)
@@ -390,11 +349,6 @@ namespace Reservely.Auth.Infrastructure.Migrations
                         .HasForeignKey("FamilyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("Reservely.Auth.Domain.Entities.User", b =>
-                {
-                    b.Navigation("RefreshTokens");
                 });
 #pragma warning restore 612, 618
         }

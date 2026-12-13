@@ -46,6 +46,25 @@ it("RefreshIsSingleFlight", async () => {
   expect(storage.setItem).not.toHaveBeenCalled();
 });
 
+it.each([["refresh", "login"], ["logout", "register"]] as const)(
+  "waits for pending %s before sending %s", async (first, next) => {
+    const auth = await import("./authClient");
+    const { useAuthStore } = await import("../stores/userAuthStore");
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finish = resolve; });
+    request.mockReturnValueOnce(pending).mockResolvedValueOnce(Response.json(session));
+
+    const previous = auth[first]();
+    const started = auth[next]({ firstName: "A", lastName: "B", email: user.email, password: "example" });
+    await Promise.resolve();
+    expect(request.mock.calls.map(([url]) => url)).toEqual([gateway + "/auth/" + first]);
+    finish(first === "refresh" ? Response.json({ ...session, token: "old" }) : new Response(null, { status: 204 }));
+    await Promise.all([previous, started]);
+    expect(request.mock.calls[1][0]).toBe(gateway + "/auth/" + next);
+    expect(useAuthStore.getState().session).toEqual(session);
+  },
+);
+
 it("rejects server-side session access", async () => {
   vi.stubGlobal("window", undefined);
   const { refresh } = await import("./authClient");

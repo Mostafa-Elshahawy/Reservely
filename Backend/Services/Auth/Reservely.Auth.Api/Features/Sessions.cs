@@ -39,7 +39,7 @@ internal static class Sessions
         var raw = context.Request.Cookies[CookieName];
         var result = raw == null ? null : await sessions.RotateAsync(raw, ct);
         if (result != null) return Success(context.Response, result);
-        context.Response.Cookies.Delete(CookieName, Options());
+        ClearCookies(context.Response);
         return Results.Unauthorized();
     }
 
@@ -47,23 +47,30 @@ internal static class Sessions
     {
         if (context.Request.Cookies[CookieName] is { } raw)
             await sessions.RevokeAsync(raw, ct);
-        context.Response.Cookies.Delete(CookieName, Options());
+        ClearCookies(context.Response);
         return Results.NoContent();
     }
 
     internal static IResult Success(HttpResponse response, SessionResult result)
     {
+        response.Cookies.Delete(CookieName, Options("/"));
         var options = Options();
         options.Expires = DateTime.SpecifyKind(result.ExpiresAt, DateTimeKind.Utc);
         response.Cookies.Append(CookieName, result.RawRefresh, options);
         return Results.Ok(new { result.Token, result.User });
     }
 
-    private static CookieOptions Options() => new()
+    private static void ClearCookies(HttpResponse response)
+    {
+        response.Cookies.Delete(CookieName, Options("/"));
+        response.Cookies.Delete(CookieName, Options());
+    }
+
+    private static CookieOptions Options(string path = Prefix) => new()
     {
         Secure = true,
         HttpOnly = true,
-        Path = Prefix,
+        Path = path,
         SameSite = SameSiteMode.Lax
     };
 }

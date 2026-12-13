@@ -45,9 +45,24 @@ jobs:
       - name: Build backend
         run: dotnet build Backend/Reservely.sln --no-restore
 
+      - name: Verify repeated provisioning and schema isolation
+        env:
+          SQL_CONTAINER: ${{ job.services.sqlserver.id }}
+          SQLCMDPASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
+          AUTH_DB_PASSWORD: Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          BACKEND_DB_PASSWORD: Backend!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+        run: |
+          docker cp deploy/sql "$SQL_CONTAINER:/tmp/provision"
+          for attempt in 1 2; do
+            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD \
+              "$SQL_CONTAINER" bash provision-development.sh localhost
+          done
+          docker exec -w /tmp/provision -e SQLCMDPASSWORD "$SQL_CONTAINER" \
+            /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -i verify-development.sql
+
       - name: Test backend
         env:
-          AUTH_TEST_SQL: Server=127.0.0.1,1433;Database=AuthConcurrency;User Id=sa;Password=Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql;TrustServerCertificate=true
+          AUTH_TEST_SQL: Server=127.0.0.1,1433;Database=ReservelyDB;User Id=reservely_auth;Password=Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable;TrustServerCertificate=true
         run: >-
           dotnet test Backend/Reservely.sln
           --no-build
@@ -151,7 +166,7 @@ jobs:
   compose:
     name: Compose
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
@@ -162,3 +177,6 @@ jobs:
 
       - name: Validate Compose configuration
         run: docker compose config --quiet
+
+      - name: Build internal hosts and Gateway
+        run: docker compose build auth backend gateway

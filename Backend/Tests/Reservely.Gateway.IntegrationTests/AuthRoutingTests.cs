@@ -64,6 +64,23 @@ public sealed class AuthRoutingTests
         Assert.Equal(0, auth.RequestCount);
     }
 
+    [Theory]
+    [InlineData("/api/auth/me", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/auth/login", HttpStatusCode.RequestEntityTooLarge)]
+    public async Task SessionErrorsAreNeverCached(string path, HttpStatusCode expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var api = await StubUpstream.StartAsync(ct);
+        await using var factory = new ReservelyGatewayFactory(api.BaseAddress);
+        using var client = factory.CreateClient();
+        using var response = expected == HttpStatusCode.Unauthorized
+            ? await client.GetAsync(path, ct)
+            : await client.PostAsync(path, new ByteArrayContent(new byte[1_048_577]), ct);
+        Assert.Equal(expected, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(0, api.RequestCount);
+    }
+
     [Fact]
     public async Task InvalidBearersNeverReachAuth()
     {
@@ -107,6 +124,7 @@ public sealed class AuthRoutingTests
         using var limited = await client.PostAsync("/api/auth/login", null, ct);
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         Assert.NotNull(limited.Headers.RetryAfter);
+        Assert.True(limited.Headers.CacheControl?.NoStore);
         Assert.Equal(10, auth.RequestCount);
         Assert.Equal(0, api.RequestCount);
     }

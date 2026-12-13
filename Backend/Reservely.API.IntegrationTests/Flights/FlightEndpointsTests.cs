@@ -1,10 +1,12 @@
 using System.Net;
+using Reservely.Gateway.IntegrationTests.Infrastructure;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Reservely.API.IntegrationTests.Infrastructure;
 
 namespace Reservely.API.IntegrationTests.Flights;
 
+[Collection(nameof(ReservelyApiFactory))]
 public sealed class FlightEndpointsTests(ReservelyApiFactory factory)
     : IClassFixture<ReservelyApiFactory>, IAsyncLifetime
 {
@@ -40,6 +42,19 @@ public sealed class FlightEndpointsTests(ReservelyApiFactory factory)
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(0, await factory.CountFlightsAsync());
+    }
+
+    [Theory]
+    [InlineData("Admin", false, HttpStatusCode.Forbidden)]
+    [InlineData("User", true, HttpStatusCode.Forbidden)]
+    [InlineData("Admin", true, HttpStatusCode.NoContent)]
+    public async Task DeleteFlightRequiresAdminAndScope(string role, bool write, HttpStatusCode expected)
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer(role, write: write);
+        var id = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(1));
+        using var response = await client.DeleteAsync($"/api/flight/delete/{id}", TestContext.Current.CancellationToken);
+        Assert.Equal(expected, response.StatusCode);
     }
 
     [Fact]

@@ -9,6 +9,7 @@ using ReservationStatus = Reservely.Reservation.Domain.Entities.ReservationStatu
 
 namespace Reservely.API.IntegrationTests.Reservations;
 
+[Collection(nameof(ReservelyApiFactory))]
 public sealed class BookingTransactionTests(ReservelyApiFactory factory)
     : IClassFixture<ReservelyApiFactory>, IAsyncLifetime
 {

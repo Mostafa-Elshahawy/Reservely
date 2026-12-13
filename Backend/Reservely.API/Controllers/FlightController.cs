@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Reserverly.Application.Flights.Commands.CreateFlight;
@@ -12,7 +12,7 @@ using Reserverly.Application.Flights.Queries.SearchAvailability;
 namespace Reservely.API.Controllers;
 
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = "InventoryWrite")]
 [Route("api/[controller]")]
 public class FlightController(IMediator mediator) : ControllerBase
 {

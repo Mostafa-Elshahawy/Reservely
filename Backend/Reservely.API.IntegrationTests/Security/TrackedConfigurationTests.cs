@@ -52,10 +52,11 @@ public sealed class TrackedConfigurationTests
             .ToDictionary(parts => parts[0], parts => parts[1]);
 
         Assert.Contains("MSSQL_SA_PASSWORD", values.Keys);
-        Assert.Contains("JWT_SECRET", values.Keys);
+        Assert.DoesNotContain("JWT_SECRET", values.Keys);
         Assert.Contains("NEXT_PUBLIC_API_BASE_URL", values.Keys);
         Assert.Contains("replace", values["MSSQL_SA_PASSWORD"], StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("replace", values["JWT_SECRET"], StringComparison.OrdinalIgnoreCase);
+        foreach (var name in new[] { "AUTH_DB_PASSWORD", "BACKEND_DB_PASSWORD", "AUTH_KEYS_DIR" })
+            Assert.Contains("replace", values[name], StringComparison.OrdinalIgnoreCase);
         Assert.Equal("http://localhost:5000/api", values["NEXT_PUBLIC_API_BASE_URL"]);
     }
 
@@ -66,6 +67,20 @@ public sealed class TrackedConfigurationTests
         var compose = File.ReadAllText(path);
         var gateway = GetServiceBlock(compose, "gateway");
         var backend = GetServiceBlock(compose, "backend");
+        var auth = GetServiceBlock(compose, "auth");
+        Assert.DoesNotContain("ports:", auth);
+        Assert.Contains("Jwt__PrivateKeyPath:", auth);
+        Assert.DoesNotContain("JWT_SECRET", compose);
+        foreach (var consumer in new[] { gateway, backend })
+        {
+            Assert.Contains("Jwt__AuthBaseAddress: http://auth:8080", consumer);
+            Assert.DoesNotContain("PrivateKey", consumer);
+        }
+        foreach (var host in new[] { auth, backend })
+        {
+            Assert.DoesNotContain("MSSQL_SA_PASSWORD", host);
+            Assert.Contains("condition: service_completed_successfully", host);
+        }
         var frontend = GetServiceBlock(compose, "frontend");
 
         Assert.Contains("- \"5000:8080\"", gateway, StringComparison.Ordinal);

@@ -267,6 +267,7 @@ public sealed class DatabaseOwnershipTests
         var entityTypes = context.Model.GetEntityTypes().ToArray();
 
         Assert.NotEmpty(entityTypes);
+        Assert.DoesNotContain(entityTypes, entity => entity.GetTableName() == "RefreshTokens");
         Assert.All(entityTypes, entity => Assert.Equal("auth", entity.GetSchema()));
         Assert.DoesNotContain(
             entityTypes,

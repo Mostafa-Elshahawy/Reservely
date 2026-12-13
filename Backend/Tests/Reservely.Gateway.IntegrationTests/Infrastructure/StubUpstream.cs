@@ -23,10 +23,11 @@ public sealed class StubUpstream : IAsyncDisposable
     public bool MetadataUnavailable { get; set; }
     public string MetadataIssuer { get; set; } = "https://issuer.test";
 
-    public static System.Net.Http.Headers.AuthenticationHeaderValue Bearer(string role, bool expired = false)
+    public static System.Net.Http.Headers.AuthenticationHeaderValue Bearer(string role, bool expired = false, string subject = "abc", bool write = false)
     {
         var now = DateTime.UtcNow.AddHours(expired ? -1 : 0);
-        Claim[] claims = [new("sub", "abc"), new("email", "a@example.test"), new("role", role), new("jti", "id")];
+        Claim[] claims = [new("sub", subject), new("email", "a@example.test"), new("role", role), new("jti", "id")];
+        if (write) claims = [.. claims, new("scope", "inventory.write")];
         var jwt = new JwtSecurityToken("https://issuer.test", "test", claims, now, now.AddMinutes(10),
             new SigningCredentials(Key, SecurityAlgorithms.RsaSha256));
         jwt.Payload["iat"] = EpochTime.GetIntDate(now);

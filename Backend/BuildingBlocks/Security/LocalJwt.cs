@@ -6,7 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Reservely.Security;
 
-public static class LocalJwt
+internal static class LocalJwt
 {
     public static IServiceCollection AddLocalJwt(this IServiceCollection services, IConfiguration configuration)
     {

@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../BuildingBlocks/Security/*.cs" Link="Security/%(Filename)%(Extension)" />
     <ProjectReference Include="..\Reservely.Infrastructure\Reservely.Infrastructure.csproj" />
     <ProjectReference Include="..\Reserverly.Application\Reserverly.Application.csproj" />
   </ItemGroup>
