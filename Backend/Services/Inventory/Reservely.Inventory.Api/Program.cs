@@ -5,6 +5,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Reservely.Inventory.Infrastructure.Persistence;
 using Reservely.Inventory.Infrastructure.Seeding;
 using Reservely.Security;
+using Reservely.Inventory.Infrastructure.Holds;
 
 namespace Reservely.Inventory.Api;
 
@@ -25,6 +26,11 @@ public class Program
         services.AddLocalJwt(config);
         services.AddAuthorization(options => options.AddPolicy("InventoryWrite", policy =>
             policy.RequireRole("Admin").RequireClaim("scope", "inventory.write")));
+        var settings = new HoldSettings(config.GetValue("Holds:Minutes", 5), config.GetValue("Holds:ScanSeconds", 30));
+        if (settings.Minutes is < 1 or > 240 || settings.ScanSeconds is < 1 or > 3600)
+            throw new InvalidOperationException("Invalid hold duration or scan interval.");
+        services.AddSingleton(settings);
+        services.AddScoped<HoldStore>();
         services.AddProblemDetails();
         services.AddHealthChecks().AddCheck<InventoryReadiness>("inventory", timeout: TimeSpan.FromSeconds(5));
 

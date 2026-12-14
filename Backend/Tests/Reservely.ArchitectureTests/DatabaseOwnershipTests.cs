@@ -224,7 +224,8 @@ public sealed class DatabaseOwnershipTests
         using var context = new InventoryDbContext(options);
         var entityTypes = context.Model.GetEntityTypes().ToArray();
 
-        Assert.Equal(3, entityTypes.Length);
+        Assert.Equal(4, entityTypes.Length);
+        Assert.Contains(entityTypes, entity => entity.ClrType == typeof(SeatHold));
         Assert.All(entityTypes, entity => Assert.Equal("inventory", entity.GetSchema()));
         Assert.Contains(entityTypes, entity => entity.ClrType == typeof(Airport));
         Assert.Contains(entityTypes, entity => entity.ClrType == typeof(Flight));

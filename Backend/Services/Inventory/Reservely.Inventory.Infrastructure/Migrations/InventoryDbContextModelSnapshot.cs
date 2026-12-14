@@ -18,7 +18,7 @@ namespace Reservely.Inventory.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("inventory")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -94,6 +94,9 @@ namespace Reservely.Inventory.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -140,9 +143,67 @@ namespace Reservely.Inventory.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FlightId");
+                    b.HasIndex("FlightId", "ClassType")
+                        .IsUnique();
 
-                    b.ToTable("FlightClasses", "inventory");
+                    b.ToTable("FlightClasses", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_Class_Capacity", "[AvailableSeats] >= 0 AND [AvailableSeats] <= [TotalSeats]");
+                        });
+                });
+
+            modelBuilder.Entity("Reservely.Inventory.Domain.Entities.SeatHold", b =>
+                {
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AcceptBeforeUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Cabin")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ExpectedPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FlightId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("HoldId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Rejection")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReleaseReason")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("SeatCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SnapshotJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.HasKey("ReservationId");
+
+                    b.HasIndex("HoldId")
+                        .IsUnique();
+
+                    b.HasIndex("FlightId", "State");
+
+                    b.HasIndex("State", "ExpiresAtUtc", "ReservationId");
+
+                    b.ToTable("SeatHolds", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("CK_Hold_Quantity", "[SeatCount] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Reservely.Inventory.Domain.Entities.Flight", b =>
