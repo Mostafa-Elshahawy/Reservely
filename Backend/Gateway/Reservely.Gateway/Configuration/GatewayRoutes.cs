@@ -7,13 +7,13 @@ public static class GatewayRoutes
 {
     public const string Inventory = "inventory";
     public const string Auth = "auth";
-    private const string Legacy = "legacy-api";
+    private const string Reservation = "reservation";
 
     public static (
         IReadOnlyList<RouteConfig> Routes,
-        IReadOnlyList<ClusterConfig> Clusters) Create(Uri upstreamBaseAddress, Uri authBaseAddress, Uri inventoryBaseAddress)
+        IReadOnlyList<ClusterConfig> Clusters) Create(Uri reservationBaseAddress, Uri authBaseAddress, Uri inventoryBaseAddress)
     {
-        const string user = "/api/user/{userId}/userreservation";
+        const string user = "/api/reservations";
         List<RouteConfig> routes =
         [
             Route(Auth, "GET", "/.well-known/openid-configuration"),
@@ -28,17 +28,17 @@ public static class GatewayRoutes
             Route(Inventory, "POST", "/api/flight/create", "Admin"),
             Route(Inventory, "PATCH", "/api/flight/update/{id}", "Admin"),
             Route(Inventory, "DELETE", "/api/flight/delete/{id}", "Admin"),
-            Route(Legacy, "GET", "/api/reservation/all", "Admin"),
-            Route(Legacy, "GET", "/api/reservation/{id:int}", "Admin"),
-            Route(Legacy, "GET", user + "/all", "User"),
-            Route(Legacy, "GET", user + "/{id:int}", "User"),
-            Route(Legacy, "POST", user + "/create", "User"),
-            Route(Legacy, "PATCH", user + "/cancel/{id}", "User")
+            Route(Reservation, "GET", "/api/admin/reservations", "Admin"),
+            Route(Reservation, "GET", "/api/admin/reservations/{id:int}", "Admin"),
+            Route(Reservation, "GET", user, "User"),
+            Route(Reservation, "GET", user + "/{id:int}", "User"),
+            Route(Reservation, "POST", user, "User"),
+            Route(Reservation, "PATCH", user + "/{id:int}/cancel", "User")
         ];
         foreach (var action in new[] { "register", "login", "refresh", "logout", "revoke" })
             routes.Add(Route(Auth, "POST", "/api/auth/" + action, limiter: GatewayRateLimitPolicies.Session));
 
-        return (routes, [Cluster(Legacy, upstreamBaseAddress), Cluster(Auth, authBaseAddress), Cluster(Inventory, inventoryBaseAddress)]);
+        return (routes, [Cluster(Reservation, reservationBaseAddress), Cluster(Auth, authBaseAddress), Cluster(Inventory, inventoryBaseAddress)]);
     }
 
     private static RouteConfig Route(string cluster, string method, string path,

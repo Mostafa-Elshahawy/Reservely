@@ -67,7 +67,7 @@ public sealed class TrackedConfigurationTests
         var path = Path.Combine(RepositoryRoot, "compose.yml");
         var compose = File.ReadAllText(path);
         var gateway = GetServiceBlock(compose, "gateway");
-        var backend = GetServiceBlock(compose, "backend");
+        var backend = GetServiceBlock(compose, "reservation");
         var auth = GetServiceBlock(compose, "auth");
         var inventory = GetServiceBlock(compose, "inventory");
         Assert.DoesNotContain("ports:", inventory);
@@ -93,7 +93,7 @@ public sealed class TrackedConfigurationTests
 
         Assert.Contains("- \"5000:8080\"", gateway, StringComparison.Ordinal);
         Assert.Contains(
-            "Gateway__UpstreamBaseAddress: http://backend:8080",
+            "Gateway__ReservationBaseAddress: http://reservation:8080",
             gateway,
             StringComparison.Ordinal);
         Assert.DoesNotContain("ports:", backend, StringComparison.Ordinal);

@@ -7,7 +7,7 @@ namespace Reservely.Gateway.IntegrationTests;
 public sealed class AuthRoutingTests
 {
     [Fact]
-    public async Task SingularUserStaysOnBackend()
+    public async Task OwnerRoutesUseReservationCluster()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var api = await StubUpstream.StartAsync(ct);
@@ -16,11 +16,13 @@ public sealed class AuthRoutingTests
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Correlation-ID", "test-42");
         client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User");
-        var user = await client.GetFromJsonAsync<UpstreamRequest>("/api/user/abc/userreservation/all", ct);
+        client.DefaultRequestHeaders.Add("X-Inventory-Key", "untrusted");
+        var user = await client.GetFromJsonAsync<UpstreamRequest>("/api/reservations", ct);
         Assert.Equal("test-42", user!.CorrelationId);
+        Assert.Empty(user.InventoryKey);
         Assert.Equal(client.DefaultRequestHeaders.Authorization.ToString(), user.Authorization);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/users/users", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/reservation/all", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/reservations", ct)).StatusCode);
         Assert.Equal(1, api.RequestCount);
         Assert.Equal(0, auth.RequestCount);
 
@@ -52,7 +54,7 @@ public sealed class AuthRoutingTests
         await using var factory = new ReservelyGatewayFactory(api.BaseAddress, auth: auth.BaseAddress);
         using var client = factory.CreateClient();
 
-        foreach (var path in new[] { "/api/auth/me", "/api/users/users", "/api/reservation/all", "/api/user/me/userreservation/all" })
+        foreach (var path in new[] { "/api/auth/me", "/api/users/users", "/api/admin/reservations", "/api/reservations" })
         {
             using var response = await client.GetAsync(path, ct);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -127,5 +129,26 @@ public sealed class AuthRoutingTests
         Assert.True(limited.Headers.CacheControl?.NoStore);
         Assert.Equal(10, auth.RequestCount);
         Assert.Equal(0, api.RequestCount);
+    }
+
+    [Fact]
+    public async Task OnlyCanonicalReservationRoutesArePublic()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var api = await StubUpstream.StartAsync(ct);
+        await using var factory = new ReservelyGatewayFactory(api.BaseAddress);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User", dual: true);
+        foreach (var path in new[] { "/api/reservation/all", "/api/reservation/1", "/api/user/a/userreservation/all",
+            "/api/user/a/userreservation/1", "/internal/inventory/holds/ready", "/api/reservations/no" })
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/user/a/userreservation/create", null, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PatchAsync("/api/user/a/userreservation/cancel/1", null, ct)).StatusCode);
+        Assert.False((await client.DeleteAsync("/api/reservations/1", ct)).IsSuccessStatusCode);
+        Assert.Equal(0, api.RequestCount);
+        foreach (var path in new[] { "/api/reservations", "/api/reservations/1", "/api/admin/reservations", "/api/admin/reservations/1" })
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/reservations", null, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PatchAsync("/api/reservations/1/cancel", null, ct)).StatusCode);
     }
 }

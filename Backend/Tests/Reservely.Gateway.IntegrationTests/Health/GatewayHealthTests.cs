@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
 using Reservely.Gateway.IntegrationTests.Infrastructure;
 
@@ -5,6 +7,15 @@ namespace Reservely.Gateway.IntegrationTests.Health;
 
 public sealed class GatewayHealthTests
 {
+    [Fact]
+    public async Task ProductionRequiresSecureReservationOrigin()
+    {
+        await using var factory = new ReservelyGatewayFactory(new Uri("http://reservation.test"),
+            auth: new Uri("https://auth.test"), inventory: new Uri("https://inventory.test"))
+            .WithWebHostBuilder(b => b.UseEnvironment("Production"));
+        Assert.Contains("HTTPS", Assert.Throws<InvalidOperationException>(() => factory.CreateClient()).Message);
+    }
+
     [Fact]
     public async Task LivenessRemainsHealthyWhenUpstreamIsUnavailable()
     {
@@ -67,7 +78,13 @@ public sealed class GatewayHealthTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailableResponse.StatusCode);
 
         upstream.IsReady = true;
-        using var healthyResponse = await client.GetAsync("/health/ready", cancellationToken);
-        Assert.Equal(HttpStatusCode.OK, healthyResponse.StatusCode);
+        // Signing key discovery can still be in flight on a cold host.
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            using var healthyResponse = await client.GetAsync("/health/ready", cancellationToken);
+            if (healthyResponse.StatusCode == HttpStatusCode.OK) return;
+            await Task.Delay(100, cancellationToken);
+        }
+        Assert.Fail("Gateway readiness did not recover.");
     }
 }

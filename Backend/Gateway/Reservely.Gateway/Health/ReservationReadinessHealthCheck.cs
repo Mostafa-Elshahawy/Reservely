@@ -2,10 +2,10 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Reservely.Gateway.Health;
 
-public sealed class MonolithReadinessHealthCheck(
+public sealed class ReservationReadinessHealthCheck(
     IHttpClientFactory httpClientFactory) : IHealthCheck
 {
-    public const string HttpClientName = "legacy-api-readiness";
+    public const string HttpClientName = "reservation-readiness";
 
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
@@ -19,16 +19,16 @@ public sealed class MonolithReadinessHealthCheck(
             return response.IsSuccessStatusCode
                 ? HealthCheckResult.Healthy()
                 : HealthCheckResult.Unhealthy(
-                    $"Legacy API readiness returned HTTP {(int)response.StatusCode}.");
+                    $"Reservation readiness returned HTTP {(int)response.StatusCode}.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return HealthCheckResult.Unhealthy("Legacy API readiness timed out.");
+            return HealthCheckResult.Unhealthy("Reservation readiness timed out.");
         }
         catch (HttpRequestException exception)
         {
             return HealthCheckResult.Unhealthy(
-                "Legacy API readiness request failed.",
+                "Reservation readiness request failed.",
                 exception);
         }
     }

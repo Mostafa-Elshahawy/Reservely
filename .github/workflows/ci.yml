@@ -197,4 +197,4 @@ jobs:
         run: docker compose config --quiet
 
       - name: Build internal hosts and Gateway
-        run: docker compose build auth inventory backend gateway
+        run: docker compose build auth inventory reservation gateway

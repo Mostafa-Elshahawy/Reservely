@@ -6,7 +6,7 @@ import { getApiBaseUrl } from "../services/settings";
 import { ApiError } from "../../lib/ApiInstance";
 import type { Reservation, ReservationInput as Booking } from "../models";
 
-export const getReservations = () => authenticatedGet<Reservation[]>("/reservation/all");
+export const getReservations = () => authenticatedGet<Reservation[]>("/admin/reservations");
 
 type Action = { create: Booking } | { cancel: number };
 type Pending = { key: string; action: Action; retryAt?: number };
@@ -24,10 +24,10 @@ async function submit(action?: Action): Promise<Outcome | null> {
   const pending: Pending = stored ? JSON.parse(stored) : { key: crypto.randomUUID(), action: action! };
   if (pending.retryAt && Date.now() < pending.retryAt) return { status: 202, retryAt: pending.retryAt };
   const command = pending.action;
-  const path = "create" in command ? "create" : "cancel/" + encodeURIComponent(String(command.cancel));
+  const path = "create" in command ? "/reservations" : "/reservations/" + encodeURIComponent(String(command.cancel)) + "/cancel";
   storage.setItem(slot, JSON.stringify(pending));
   const base = getApiBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL).replace(/\/+$/, "");
-  const response = await fetch(base + "/user/" + user + "/userreservation/" + path, {
+  const response = await fetch(base + path, {
     method: "create" in command ? "POST" : "PATCH",
     headers: new Headers({ Authorization: "Bearer " + session.token,
       "Content-Type": "application/json", "Idempotency-Key": pending.key }),
@@ -41,12 +41,16 @@ async function submit(action?: Action): Promise<Outcome | null> {
     if (current()) storage.setItem(slot, JSON.stringify({ ...pending, retryAt }));
     return { status, retryAt };
   }
-  if (status === 201 || status === 204) {
+  if (status === ("create" in command ? 201 : 204)) {
     if (current()) storage.removeItem(slot);
     return { status };
   }
   if ([400, 404, 409].includes(status)) {
     const { code } = await response.json();
+    const terminal = status === 400 ? ["invalid", "invalid_key"] : status === 404 ? ["not_found"] :
+      ["sold_out", "price_changed", "key_conflict", "not_confirmed", "cutoff", "unavailable",
+        "request_expired", "expired", "released"];
+    if (!terminal.includes(code)) throw new ApiError(status);
     if (current()) storage.removeItem(slot);
     return { status, code };
   }

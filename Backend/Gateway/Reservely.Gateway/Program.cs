@@ -32,7 +32,15 @@ public class Program
         });
         var authBaseAddress = new Uri(builder.Configuration["Jwt:AuthBaseAddress"]!);
         var inventoryAddress = new Uri(builder.Configuration["Gateway:InventoryBaseAddress"]!);
-        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.UpstreamBaseAddress, authBaseAddress, inventoryAddress);
+        var development = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
+        foreach (var address in new[] { gatewayOptions.ReservationBaseAddress, authBaseAddress, inventoryAddress })
+        {
+            if (!address.IsAbsoluteUri || address.PathAndQuery != "/" || address.UserInfo != "" || address.Fragment != "")
+                throw new InvalidOperationException("Gateway upstreams must be absolute origins.");
+            if (!development && address.Scheme != Uri.UriSchemeHttps)
+                throw new InvalidOperationException("Production Gateway upstreams require HTTPS.");
+        }
+        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.ReservationBaseAddress, authBaseAddress, inventoryAddress);
 
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -47,7 +55,7 @@ public class Program
                     .AllowCredentials()
                     .AllowAnyHeader()
                     .AllowAnyMethod()
-                    .WithExposedHeaders("Retry-After", "X-Correlation-ID"));
+                    .WithExposedHeaders("Location", "Retry-After", "X-Correlation-ID"));
         });
         builder.Services.AddRateLimiter(options =>
         {
@@ -90,12 +98,12 @@ public class Program
             };
         });
         builder.Services.AddHttpClient(
-            MonolithReadinessHealthCheck.HttpClientName,
+            ReservationReadinessHealthCheck.HttpClientName,
             client =>
             {
-                client.BaseAddress = gatewayOptions.UpstreamBaseAddress;
+                client.BaseAddress = gatewayOptions.ReservationBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(2);
-            });
+            }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         builder.Services.AddHttpClient("inventory-health", client =>
         {
             client.BaseAddress = inventoryAddress;
@@ -112,18 +120,18 @@ public class Program
                 "auth",
                 tags: ["ready"],
                 timeout: TimeSpan.FromSeconds(2))
-            .AddCheck<MonolithReadinessHealthCheck>(
-                "legacy-api",
+            .AddCheck<ReservationReadinessHealthCheck>(
+                "reservation",
                 tags: ["ready"],
                 timeout: TimeSpan.FromSeconds(2));
         builder.Services
             .AddOptions<GatewayOptions>()
             .BindConfiguration(GatewayOptions.SectionName)
             .Validate(
-                options => options.UpstreamBaseAddress.IsAbsoluteUri &&
-                    (options.UpstreamBaseAddress.Scheme == Uri.UriSchemeHttp ||
-                     options.UpstreamBaseAddress.Scheme == Uri.UriSchemeHttps),
-                "Gateway:UpstreamBaseAddress must be an absolute HTTP or HTTPS URI.")
+                options => options.ReservationBaseAddress.IsAbsoluteUri &&
+                    (options.ReservationBaseAddress.Scheme == Uri.UriSchemeHttp ||
+                     options.ReservationBaseAddress.Scheme == Uri.UriSchemeHttps),
+                "Gateway:ReservationBaseAddress must be an absolute HTTP or HTTPS URI.")
             .Validate(
                 options => options.MaxRequestBodyBytes > 0,
                 "Gateway:MaxRequestBodyBytes must be greater than zero.")
@@ -145,6 +153,11 @@ public class Program
             .LoadFromMemory(routes, clusters)
             .AddTransforms(transformBuilderContext =>
             {
+                transformBuilderContext.AddRequestTransform(context =>
+                {
+                    context.ProxyRequest.Headers.Remove("X-Inventory-Key");
+                    return ValueTask.CompletedTask;
+                });
                 transformBuilderContext.AddResponseTransform(
                     UpstreamCorsResponseTransform.ApplyAsync);
                 transformBuilderContext.AddResponseTransform(context =>
@@ -154,7 +167,7 @@ public class Program
                         {
                             GatewayRoutes.Auth => authBaseAddress,
                             GatewayRoutes.Inventory => inventoryAddress,
-                            _ => gatewayOptions.UpstreamBaseAddress
+                            _ => gatewayOptions.ReservationBaseAddress
                         }));
             });
 
