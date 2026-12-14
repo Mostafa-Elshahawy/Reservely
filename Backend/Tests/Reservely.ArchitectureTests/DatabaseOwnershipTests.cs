@@ -309,4 +309,24 @@ public sealed class DatabaseOwnershipTests
         string InitialMigration,
         Type ContextType,
         string HistoryTable);
+
+    [Fact]
+    public void Stage4StorageContract()
+    {
+        using var db = new ReservationDbContext(new DbContextOptionsBuilder<ReservationDbContext>()
+            .UseSqlServer("Server=unused;Database=ModelOnly;Integrated Security=true").Options);
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.Equal("__EFMigrationsHistory", ReservationPersistence.MigrationsHistoryTable);
+        Assert.Equal("20261213151712_DurableBookings", db.Database.GetMigrations().Last());
+        var operation = db.Model.FindEntityType(typeof(Reservely.Reservation.Domain.Entities.BookingOperation))!;
+        var booking = db.Model.FindEntityType(typeof(ReservationEntity))!;
+        Assert.True(operation.FindProperty("Version")!.IsConcurrencyToken);
+        Assert.True(booking.FindProperty("ReservationStatus")!.IsConcurrencyToken);
+        Assert.Contains(operation.GetIndexes(), i => i.IsUnique && i.Properties.Select(p => p.Name).SequenceEqual(["UserId", "Key"]));
+        Assert.Contains(booking.GetIndexes(), i => i.IsUnique && i.Properties.Select(p => p.Name).SequenceEqual(["BookingId"]));
+        Assert.Equal(["PendingHold", "PendingConfirm", "Releasing", "Cancelling", "Completed", "Rejected"],
+            Enum.GetNames<Reservely.Reservation.Domain.Entities.BookingPhase>());
+        Assert.Equal(["Pending", "Confirmed", "Cancelled", "CancellationPending"],
+            Enum.GetNames<Reservely.Reservation.Domain.Entities.ReservationStatus>());
+    }
 }

@@ -34,12 +34,16 @@ public sealed class BookingTransactionTests(ReservelyApiFactory factory) : IClas
         factory.LoseResponse = lost;
         using var first = await client.PostAsJsonAsync(path + "/create", body, ct);
         Assert.Equal(lost == "/release" ? HttpStatusCode.Created : HttpStatusCode.Accepted, first.StatusCode);
+        if (first.StatusCode == HttpStatusCode.Accepted)
+            Assert.Equal(TimeSpan.FromSeconds(2), first.Headers.RetryAfter?.Delta);
         await ResumeAsync(ct);
         using var retry = await client.PostAsJsonAsync(path + "/create", body, ct);
         Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
         var replay = await client.PostAsJsonAsync(path + "/create", body, ct);
         Assert.Equal(retry.Headers.Location, replay.Headers.Location);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path + "/create", body with { numberOfSeats = 1 }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path + "/create", body with { expectedPrice = 126m }, ct)).StatusCode);
+        Assert.Equal(18, await factory.AvailableAsync());
         var id = await factory.GetReservationIdForUserAsync(user);
         client.DefaultRequestHeaders.Remove("Idempotency-Key");
         client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
