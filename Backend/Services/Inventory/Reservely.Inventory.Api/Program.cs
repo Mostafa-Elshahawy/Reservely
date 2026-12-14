@@ -49,6 +49,8 @@ public class Program
         app.UseAuthorization();
         app.MapHoldEndpoints();
         app.MapFlights();
+        app.MapGet("/internal/flights/export", FlightExport.Export)
+            .AddEndpointFilter(app.Services.GetRequiredService<InternalAccess>().ForExport);
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
         app.MapHealthChecks("/health/ready");
         await app.RunAsync();
