@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
-using Reservely.API.IntegrationTests.Infrastructure;
+using Reservely.Reservation.IntegrationTests.Infrastructure;
 using Reservely.Auth.IntegrationTests;
 using Reservely.Gateway.IntegrationTests.Infrastructure;
 
@@ -21,7 +21,7 @@ public sealed class AuthCutoverTests
         await using var auth = new AuthFactory(db);
         auth.UseKestrel(0);
         using var authClient = auth.CreateClient();
-        await using var backend = new ReservelyApiFactory { AuthAddress = authClient.BaseAddress };
+        await using var backend = new ReservationFactory { AuthAddress = authClient.BaseAddress };
         backend.UseKestrel(0);
         await backend.InitializeAsync();
         using var backendClient = backend.CreateClient();
@@ -54,7 +54,7 @@ public sealed class AuthCutoverTests
 
         var owner = await Register("owner@example.test");
         var flightId = await backend.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/user/{owner.Id}/userreservation/create")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/reservations")
         {
             Content = JsonContent.Create(new { numberOfSeats = 1, flightId, flightClassType = 0, expectedPrice = 125.50m })
         };
@@ -63,12 +63,24 @@ public sealed class AuthCutoverTests
         Assert.Equal(HttpStatusCode.Created, booking.StatusCode);
         var id = await backend.GetReservationIdForUserAsync(owner.Id);
 
+        Assert.Equal($"/api/reservations/{id}", booking.Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(booking.Headers.Location, ct)).StatusCode);
+        using var replay = new HttpRequestMessage(HttpMethod.Post, "/api/reservations")
+        {
+            Content = JsonContent.Create(new { numberOfSeats = 1, flightId, flightClassType = 0, expectedPrice = 125.50m })
+        };
+        replay.Headers.Add("Idempotency-Key", request.Headers.GetValues("Idempotency-Key"));
+        Assert.Equal(booking.Headers.Location, (await client.SendAsync(replay, ct)).Headers.Location);
+        using var cancel = new HttpRequestMessage(HttpMethod.Patch, $"/api/reservations/{id}/cancel");
+        cancel.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(cancel, ct)).StatusCode);
+        Assert.Equal(20, await backend.AvailableAsync());
+
         var other = await Register("other@example.test");
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/reservation/all", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await client.GetAsync($"/api/user/{owner.Id}/userreservation/all", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/reservations", ct)).StatusCode);
+        Assert.Equal("[]", await client.GetStringAsync("/api/reservations", ct));
         Assert.Equal(HttpStatusCode.NotFound,
-            (await client.GetAsync($"/api/user/{other.Id}/userreservation/{id}", ct)).StatusCode);
+            (await client.GetAsync($"/api/reservations/{id}", ct)).StatusCode);
 
         client.DefaultRequestHeaders.Authorization = null;
         client.DefaultRequestHeaders.Add("Cookie", other.Cookie);

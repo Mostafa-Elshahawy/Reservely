@@ -90,10 +90,10 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
-  backend:
+  reservation:
     build:
       context: .
-      dockerfile: Backend/Reservely.API/Dockerfile
+      dockerfile: Backend/Services/Reservation/Reservely.Reservation.Api/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
@@ -105,7 +105,6 @@ services:
       Jwt__AuthBaseAddress: http://auth:8080
       Jwt__Issuer: ${JWT_ISSUER:-http://localhost:5000}
       Jwt__Audience: Reservely
-      AUTOMAPPER_LICENSE_KEY: ${AUTOMAPPER_LICENSE_KEY:-}
     expose:
       - "8080"
     depends_on:
@@ -124,7 +123,7 @@ services:
       Jwt__Issuer: ${JWT_ISSUER:-http://localhost:5000}
       Jwt__Audience: Reservely
       Gateway__InventoryBaseAddress: http://inventory:8080
-      Gateway__UpstreamBaseAddress: http://backend:8080
+      Gateway__ReservationBaseAddress: http://reservation:8080
       Gateway__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:3000}
     ports:
       - "5000:8080"
@@ -133,7 +132,7 @@ services:
         condition: service_started
       inventory:
         condition: service_started
-      backend:
+      reservation:
         condition: service_started
     restart: unless-stopped
 

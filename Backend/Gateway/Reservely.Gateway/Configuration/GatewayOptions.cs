@@ -4,7 +4,7 @@ public sealed class GatewayOptions
 {
     public const string SectionName = "Gateway";
 
-    public required Uri UpstreamBaseAddress { get; init; }
+    public required Uri ReservationBaseAddress { get; init; }
 
     public long MaxRequestBodyBytes { get; init; } = 1_048_576;
 

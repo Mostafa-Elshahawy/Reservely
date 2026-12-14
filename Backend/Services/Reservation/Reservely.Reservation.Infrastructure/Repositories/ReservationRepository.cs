@@ -8,19 +8,10 @@ namespace Reservely.Reservation.Infrastructure.Repositories;
 internal sealed class ReservationRepository(ReservationDbContext dbContext)
     : IReservationRepository
 {
-    public async Task<int> CreateAsync(
-        ReservationEntity reservation,
-        CancellationToken cancellationToken = default)
-    {
-        await dbContext.Reservations.AddAsync(reservation, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return reservation.Id;
-    }
-
     public Task<ReservationEntity?> GetByIdAsync(
         int id,
         CancellationToken cancellationToken = default) =>
-        dbContext.Reservations.SingleOrDefaultAsync(
+        dbContext.Reservations.AsNoTracking().SingleOrDefaultAsync(
             reservation => reservation.Id == id,
             cancellationToken);
 
@@ -28,25 +19,17 @@ internal sealed class ReservationRepository(ReservationDbContext dbContext)
         int id,
         string userId,
         CancellationToken cancellationToken = default) =>
-        dbContext.Reservations.SingleOrDefaultAsync(
+        dbContext.Reservations.AsNoTracking().SingleOrDefaultAsync(
             reservation => reservation.Id == id && reservation.UserId == userId,
             cancellationToken);
 
     public Task<List<ReservationEntity>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        dbContext.Reservations.ToListAsync(cancellationToken);
+        dbContext.Reservations.AsNoTracking().ToListAsync(cancellationToken);
 
     public Task<List<ReservationEntity>> GetAllForUserAsync(
         string userId,
         CancellationToken cancellationToken = default) =>
-        dbContext.Reservations
+        dbContext.Reservations.AsNoTracking()
             .Where(reservation => reservation.UserId == userId)
             .ToListAsync(cancellationToken);
-
-    public async Task UpdateAsync(
-        ReservationEntity reservation,
-        CancellationToken cancellationToken = default)
-    {
-        dbContext.Reservations.Update(reservation);
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
 }

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 namespace Reservely.Gateway.IntegrationTests.Infrastructure;
 
 public sealed class ReservelyGatewayFactory(
-    Uri upstreamBaseAddress,
+    Uri reservationBaseAddress,
     int? publicSearchPermitLimit = null,
     int? publicSearchWindowSeconds = null,
     Uri? auth = null, Uri? inventory = null)
@@ -13,11 +13,11 @@ public sealed class ReservelyGatewayFactory(
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("Gateway:InventoryBaseAddress", (inventory ?? upstreamBaseAddress).ToString());
-        builder.UseSetting("Jwt:AuthBaseAddress", (auth ?? upstreamBaseAddress).ToString());
+        builder.UseSetting("Gateway:InventoryBaseAddress", (inventory ?? reservationBaseAddress).ToString());
+        builder.UseSetting("Jwt:AuthBaseAddress", (auth ?? reservationBaseAddress).ToString());
         builder.UseSetting("Jwt:Issuer", "https://issuer.test");
         builder.UseSetting("Jwt:Audience", "test");
-        builder.UseSetting("Gateway:UpstreamBaseAddress", upstreamBaseAddress.ToString());
+        builder.UseSetting("Gateway:ReservationBaseAddress", reservationBaseAddress.ToString());
         if (publicSearchPermitLimit is not null)
         {
             builder.UseSetting(

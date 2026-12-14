@@ -94,7 +94,7 @@ it.each([["login", "logout"], ["register", "revoke"]] as const)(
 
 it.each([
   ["/users/users", async () => (await import("../data/actions/userActions")).getUsers(), [user]],
-  ["/reservation/all", async () => (await import("../data/actions/reservationActions")).getReservations(), [{ id: 5 }]],
+  ["/admin/reservations", async () => (await import("../data/actions/reservationActions")).getReservations(), [{ id: 5 }]],
 ] as const)("restores once and handles 403 and expired sessions on %s", async (path, load, rows) => {
   request.mockResolvedValueOnce(Response.json(session))
     .mockResolvedValueOnce(Response.json(rows))

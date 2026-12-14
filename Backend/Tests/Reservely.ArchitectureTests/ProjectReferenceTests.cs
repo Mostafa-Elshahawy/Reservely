@@ -10,20 +10,22 @@ public sealed class ProjectReferenceTests
     [InlineData("Reservely.Infrastructure")]
     [InlineData("Reserverly.Application")]
     [InlineData("Reserverly.Domain")]
-    public void LegacyHasNoAuthDependencies(string project)
+    [InlineData("Reservely.API.IntegrationTests")]
+    public void LegacyProjectsAreRetired(string project)
     {
-        var path = Path.Combine(RepositoryPaths.Backend, project, project + ".csproj");
-        Assert.DoesNotContain("Reservely.Auth.", File.ReadAllText(path));
-        Assert.DoesNotContain("Reservely.Inventory.", File.ReadAllText(path));
-        Assert.DoesNotContain("AspNetCore.Identity", File.ReadAllText(path));
+        Assert.False(File.Exists(Path.Combine(RepositoryPaths.Backend, project, project + ".csproj")));
+        Assert.DoesNotContain(project + ".csproj", File.ReadAllText(Path.Combine(RepositoryPaths.Backend, "Reservely.sln")));
     }
 
-    [Fact]
-    public void AuthHostReferencesOnlyAuthProjects()
+    [Theory]
+    [InlineData("Auth")]
+    [InlineData("Inventory")]
+    [InlineData("Reservation")]
+    public void HostsReferenceOnlyTheirOwnProjects(string owner)
     {
-        var root = Path.Combine(RepositoryPaths.Backend, "Services", "Auth");
-        var host = Path.Combine(root, "Reservely.Auth.Api");
-        var references = ReadProjectReferences(Path.Combine(host, "Reservely.Auth.Api.csproj"));
+        var root = Path.Combine(RepositoryPaths.Backend, "Services", owner);
+        var host = Path.Combine(root, $"Reservely.{owner}.Api");
+        var references = ReadProjectReferences(Path.Combine(host, $"Reservely.{owner}.Api.csproj"));
         Assert.NotEmpty(references);
         Assert.All(references, reference =>
             Assert.True(IsWithin(Path.GetFullPath(Path.Combine(host, reference)), root), reference));
