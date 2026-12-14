@@ -1,0 +1,49 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Reservely.Inventory.Domain.Entities;
+using Reservely.Inventory.Infrastructure.Holds;
+using Reservely.Inventory.Infrastructure.Persistence;
+using Xunit;
+
+namespace Reservely.Inventory.IntegrationTests;
+
+public sealed class CommandTests
+{
+    [Fact]
+    public async Task InternalCommandsRequireReservationKeyAndExplicitRelease()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new InventoryFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        db.Flights.Add(new Flight
+        {
+            Airline = "Air", FlightNumber = "A1", DepartureAirportId = 1, ArrivalAirportId = 2,
+            DepartureTime = DateTime.UtcNow.AddDays(2), ArrivalTime = DateTime.UtcNow.AddDays(3),
+            FlightClasses = [new() { AvailableSeats = 1, TotalSeats = 1, Price = 15 }]
+        });
+        await db.SaveChangesAsync(ct);
+        const string path = "/internal/inventory/holds";
+        var id = Guid.NewGuid();
+        var body = new CreateHold(id, 1, "economy", 1, 15, DateTime.UtcNow.AddMinutes(5));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(path, body, ct)).StatusCode);
+        client.DefaultRequestHeaders.Add("X-Inventory-Key", factory.ExportKey);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path, body, ct)).StatusCode);
+        client.DefaultRequestHeaders.Remove("X-Inventory-Key");
+        client.DefaultRequestHeaders.Add("X-Inventory-Key", factory.ReservationKey);
+        var accepted = await client.PostAsJsonAsync(path, body, ct);
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+        var result = await accepted.Content.ReadFromJsonAsync<HoldResult>(ct);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(path, body, ct)).StatusCode);
+        var lookup = await client.GetFromJsonAsync<HoldResult>($"{path}/by-reservation/{id}", ct);
+        Assert.Equal(result!.HoldId, lookup!.HoldId);
+        var target = $"{path}/{result.HoldId}";
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(target + "/confirm", new { reservationId = Guid.NewGuid() }, ct)).StatusCode);
+        var command = new { reservationId = id };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(target + "/release", command, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(target + "/confirm", command, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(target + "/release", new { reservationId = id, reason = "abandonment" }, ct)).StatusCode);
+    }
+}
