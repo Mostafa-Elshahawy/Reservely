@@ -65,6 +65,7 @@ public class Program
                 tags: ["ready"],
                 timeout: TimeSpan.FromSeconds(2));
 
+        if (!builder.Environment.IsEnvironment("Testing")) services.AddHostedService<BookingRecovery>();
         var app = builder.Build();
         await using (var scope = app.Services.CreateAsyncScope())
         {
