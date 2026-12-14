@@ -10,7 +10,7 @@ public class Reservation
     public string UserId { get; init; } = default!;
     public int NumberOfSeats { get; init; }
     public DateTime ReservationDate { get; init; } = DateTime.UtcNow;
-    public ReservationStatus ReservationStatus { get; set; }
+    public ReservationStatus ReservationStatus { get; private set; }
     public int FlightId { get; init; }
     public string CabinClassCode { get; init; } = default!;
 
@@ -31,7 +31,30 @@ public class Reservation
     public string ArrivalCity { get; init; } = default!;
     public string ArrivalCountry { get; init; } = default!;
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
-    public DateTime? UpdatedAt { get; set; }
+    public DateTime? UpdatedAt { get; private set; }
+
+    public void Confirm()
+    {
+        if (ReservationStatus != ReservationStatus.Pending || BookingId == Guid.Empty || HoldId == Guid.Empty)
+            throw new InvalidOperationException("Confirmation requires an allocated booking.");
+        ReservationStatus = ReservationStatus.Confirmed;
+    }
+
+    public string? RequestCancellation(DateTime now)
+    {
+        if (ReservationStatus != ReservationStatus.Confirmed) return "not_confirmed";
+        if (DepartureTime <= now.AddHours(24)) return "cutoff";
+        ReservationStatus = ReservationStatus.CancellationPending;
+        return null;
+    }
+
+    public void FinishCancellation(DateTime now)
+    {
+        if (ReservationStatus != ReservationStatus.CancellationPending)
+            throw new InvalidOperationException("Cancellation was not accepted.");
+        ReservationStatus = ReservationStatus.Cancelled;
+        UpdatedAt = now;
+    }
 }
 
 public enum ReservationStatus

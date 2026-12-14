@@ -1,4 +1,4 @@
-using Reservely.Infrastructure.Transactions;
+using Reservely.Reservation.Infrastructure.Transactions;
 
 namespace Reservely.API;
 

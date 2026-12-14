@@ -126,6 +126,6 @@ public sealed class BookingTransactionTests(ReservelyApiFactory factory) : IClas
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
         await db.Operations.ExecuteUpdateAsync(s => s.SetProperty(o => o.NextAttemptUtc, DateTime.UtcNow.AddMinutes(-1)), ct);
-        await scope.ServiceProvider.GetRequiredService<Reservely.Infrastructure.Transactions.BookingWorkflow>().RecoverAsync(ct);
+        await scope.ServiceProvider.GetRequiredService<Reservely.Reservation.Infrastructure.Transactions.BookingWorkflow>().RecoverAsync(ct);
     }
 }

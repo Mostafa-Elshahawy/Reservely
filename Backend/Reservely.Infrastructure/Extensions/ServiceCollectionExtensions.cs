@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Reservely.Infrastructure.Health;
 using Reservely.Infrastructure.Seeders;
 using Reservely.Infrastructure.Services;
-using Reservely.Infrastructure.Transactions;
+using Reservely.Reservation.Infrastructure.Transactions;
 using Reservely.Reservation.Domain.Authorization;
 using Reservely.Reservation.Infrastructure.Persistence;
 using System.Net.Http;

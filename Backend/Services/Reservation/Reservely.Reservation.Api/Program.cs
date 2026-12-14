@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Reservely.Reservation.Api.Health;
 using Reservely.Reservation.Infrastructure.Persistence;
+using Reservely.Reservation.Infrastructure.Transactions;
 using Reservely.Security;
 
 namespace Reservely.Reservation.Api;
@@ -36,13 +37,14 @@ public class Program
             throw new InvalidOperationException("Inventory:BaseAddress must be an internal HTTP(S) origin.");
         if (!allowDevelopmentHttp && address.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("Production Inventory requests require HTTPS.");
-        services.AddHttpClient("inventory", client =>
+        services.AddHttpClient<InventoryClient>("inventory", client =>
         {
             client.BaseAddress = address;
             client.Timeout = TimeSpan.FromSeconds(5);
             client.DefaultRequestHeaders.Add("X-Inventory-Key", key);
         }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
             .RedactLoggedHeaders(["X-Inventory-Key"]);
+        services.AddScoped<BookingWorkflow>();
         services.AddLocalJwt(configuration);
         if (!allowDevelopmentHttp && new Uri(configuration["Jwt:AuthBaseAddress"]!).Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("Production signing key requests require HTTPS.");

@@ -1,7 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Reservely.Infrastructure.Transactions;
+using Reservely.Reservation.Infrastructure.Transactions;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Reserverly.Application.Reservations.Dto;
