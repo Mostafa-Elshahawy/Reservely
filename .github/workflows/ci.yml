@@ -76,7 +76,7 @@ jobs:
         shell: bash
         run: |
           report_count="$(find TestResults -type f -name '*.trx' | wc -l)"
-          test "$report_count" -eq 5
+          test "$report_count" -eq 6
 
       - name: Audit backend dependencies
         run: >-
