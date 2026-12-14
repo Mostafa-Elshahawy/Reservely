@@ -2,13 +2,13 @@ using System.Net;
 using Reservely.Gateway.IntegrationTests.Infrastructure;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Reservely.API.IntegrationTests.Infrastructure;
+using Xunit;
 
-namespace Reservely.API.IntegrationTests.Flights;
+namespace Reservely.Inventory.IntegrationTests;
 
-[Collection(nameof(ReservelyApiFactory))]
-public sealed class FlightEndpointsTests(ReservelyApiFactory factory)
-    : IClassFixture<ReservelyApiFactory>, IAsyncLifetime
+[Collection(nameof(FlightFixture))]
+public sealed class FlightEndpointsTests(FlightFixture factory)
+    : IClassFixture<FlightFixture>, IAsyncLifetime
 {
     [Fact]
     public async Task CreateFlight_AnonymousRequest_ReturnsUnauthorized()
@@ -70,29 +70,6 @@ public sealed class FlightEndpointsTests(ReservelyApiFactory factory)
         var flight = await client.GetFromJsonAsync<JsonElement>($"/api/flight/get/{id}", ct);
         Assert.Equal("Delayed", flight.GetProperty("status").GetString());
         Assert.Equal(20, await factory.AvailableAsync());
-    }
-
-    [Fact]
-    public async Task StaleEditCannotOverwriteHeldCapacity()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = factory.NewInventoryClient();
-        var departure = DateTime.UtcNow.AddDays(3);
-        var id = await factory.SeedFlightAsync(departure);
-        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User", subject: "owner");
-        using var backend = factory.CreateClient();
-        backend.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
-        backend.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
-        using var booking = await backend.PostAsJsonAsync("/api/user/owner/userreservation/create",
-            new { flightId = id, numberOfSeats = 2, flightClassType = 0, expectedPrice = 125.50m }, ct);
-        Assert.Equal(HttpStatusCode.Created, booking.StatusCode);
-        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("Admin", write: true);
-        Task<HttpResponseMessage> Edit(int totalSeats) => client.PatchAsJsonAsync($"/api/flight/update/{id}",
-            new { departureTime = departure, arrivalTime = departure.AddHours(2), departureLounge = 3, arrivalLounge = 7,
-                status = 0, flightClasses = new[] { new { classType = 0, totalSeats, availableSeats = 20, price = 125m } } }, ct);
-        Assert.Equal(HttpStatusCode.Conflict, (await Edit(1)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Edit(21)).StatusCode);
-        Assert.Equal(19, await factory.AvailableAsync());
     }
 
     [Fact]

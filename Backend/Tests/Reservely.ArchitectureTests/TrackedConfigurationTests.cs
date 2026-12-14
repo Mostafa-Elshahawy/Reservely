@@ -1,19 +1,22 @@
 using System.Text.Json;
 
-namespace Reservely.API.IntegrationTests.Security;
+namespace Reservely.ArchitectureTests;
 
 public sealed class TrackedConfigurationTests
 {
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
-    [Fact]
-    public void DevelopmentSettings_DoNotContainDatabaseOrJwtSecrets()
+    [Theory]
+    [InlineData("Auth")]
+    [InlineData("Inventory")]
+    [InlineData("Reservation")]
+    public void Settings_DoNotContainDatabaseOrJwtSecrets(string owner)
     {
         var path = Path.Combine(
             RepositoryRoot,
             "Backend",
-            "Reservely.API",
-            "appsettings.Development.json");
+            "Services", owner, $"Reservely.{owner}.Api",
+            "appsettings.json");
         using var document = JsonDocument.Parse(File.ReadAllText(path));
 
         var root = document.RootElement;
@@ -117,7 +120,7 @@ public sealed class TrackedConfigurationTests
             "find TestResults -type f -name '*.trx'",
             workflow,
             StringComparison.Ordinal);
-        Assert.Contains("test \"$report_count\" -eq 6", workflow, StringComparison.Ordinal);
+        Assert.Contains("test \"$report_count\" -eq 5", workflow, StringComparison.Ordinal);
     }
 
     [Fact]

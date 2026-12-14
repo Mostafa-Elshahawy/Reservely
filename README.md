@@ -25,7 +25,7 @@ A flight reservation system for online booking and managing flight and reservati
 
 ### Run the complete application with Compose
 
-The [development stack](compose.yml) runs SQL Server, a one-shot database provisioner, Auth, Flight & Inventory, the reservation backend, YARP and Next.js. Only YARP publishes an API port. If upgrading an existing environment, follow the cutover steps below first.
+The [development stack](compose.yml) runs SQL Server, a one-shot database provisioner, Auth, Flight & Inventory, Reservation, YARP and Next.js. Only YARP publishes an API port. If upgrading an existing environment, follow the cutover steps below first.
 
 Copy the environment file and generate a fresh RSA pair with OpenSSL in a private directory outside the repository. Use a new directory for each environment.
 
@@ -37,17 +37,19 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$keys/dev-1.p
 openssl pkey -in "$keys/dev-1.pem" -pubout -out "$keys/dev-1.pub"
 ```
 
-In the ignored `.env`, set `AUTH_KEYS_DIR` to the absolute directory path. Grant the Auth container's unprivileged account read access to the mounted files. Keep the directory private and store only the active private key and published public keys there. Set distinct strong passwords for SQL administration, Auth, Inventory and the reservation backend. The development provisioner accepts service passwords of 16 to 128 characters using letters, digits and `!_.-`. Use mixed case, digits and symbols. Existing logins keep their passwords. Coordinate password changes with the SQL administrator.
+In the ignored `.env`, set `AUTH_KEYS_DIR` to the absolute directory path. Grant the Auth container's unprivileged account read access to the mounted files. Keep the directory private and store only the active private key and published public keys there. Set distinct strong passwords for SQL administration, Auth, Inventory and Reservation. The development provisioner accepts service passwords of 16 to 128 characters using letters, digits and `!_.-`. Use mixed case, digits and symbols. Existing logins keep their passwords. Coordinate password changes with the SQL administrator.
 
 Set `INVENTORY_DB_PASSWORD` and generate two independent credentials with `openssl rand -base64 32` (run twice). Set `INVENTORY_RESERVATION_KEY` and `INVENTORY_EXPORT_KEY` in the ignored environment file. Keep these keys server-side. Use private TLS connections outside isolated development.
 
-**Stage 4 cutover requires a fresh development database.** Stop old writers, snapshot the shared database and keep the old volume for rollback. Provision a new empty database with the scripts in this release. Existing reservation rows or unbalanced cabin counts block migration. This release does not convert existing bookings. Bring up Auth and Inventory first, verify readiness, then switch the reservation backend, Gateway and frontend together. Recreate development accounts and flights. Roll back by stopping new writers and restoring the old application versions and matching database together.
+**Stage 5 upgrades preserve the Stage 4 database.** Back up the shared database, pause writes, drain requests and stop the legacy API and worker before starting Reservation. Keep the existing reservation login, migrations and Inventory key. Switch YARP and Next.js together. Refresh older clients, check readiness and verify replay with the original account and key before reopening traffic. Only the six new routes below are available.
+
+For rollback, pause writes, drain work with Stage 5 and stop Reservation. Check the same database with `SELECT COUNT(*) FROM reservation.BookingOperations WHERE Status = 0`. Restart the old API, Gateway and client together only if that count is zero. If the query fails or pending work remains, leave the old writer off and resolve the operations with Stage 5. Never run both generations together or overwrite accepted bookings with a stale backup. Pre-Stage 4 databases still require the earlier schema split before upgrading.
 
 ```powershell
 docker compose up --build
 ```
 
-Open the frontend at `http://localhost:3000`. YARP serves the API at `http://localhost:5000`, including `/health/live`, `/health/ready`, `/.well-known/openid-configuration` and `/.well-known/jwks.json`. SQL Server listens on `localhost,1434`. The `sql_data` volume preserves development data. Auth, Inventory and the backend wait for successful provisioning. Gateway readiness checks all three hosts and its validation keys.
+Open the frontend at `http://localhost:3000`. YARP serves the API at `http://localhost:5000`, including `/health/live`, `/health/ready`, `/.well-known/openid-configuration` and `/.well-known/jwks.json`. SQL Server listens on `localhost,1434`. The `sql_data` volume preserves development data. Auth, Inventory and Reservation wait for successful provisioning. Gateway readiness checks all three hosts and its validation keys.
 
 ### Booking and cancellation
 
@@ -55,9 +57,11 @@ Flight routes keep their `/api/flight` prefix. Administrators supply cabin total
 
 Use the signed-in user's bearer token and a new UUID `Idempotency-Key` per action. Reuse the same key, authenticated account and exact body on retry.
 
-- POST `/api/user/{userId}/userreservation/create` with `{"flightId":1,"numberOfSeats":2,"flightClassType":0,"expectedPrice":125.50}`. Class values 0, 1 and 2 mean economy, business and first class. The price is per seat. Confirmation returns 201 with the reservation Location.
-- PATCH `/api/user/{userId}/userreservation/cancel/{id}` with no body returns 204 on completion. Booking closes four hours before departure and cancellation closes 24 hours before departure.
-- On 202, wait for Retry-After and resubmit the same operation. The backend also resumes pending work after a restart. On network errors or 503 retain the same key. A 409 may indicate sold_out, price_changed, cutoff, expired or key_conflict. Review availability and fare before making a new booking.
+- GET `/api/reservations` and GET `/api/reservations/{id}` return only the authenticated user's bookings. Ownership comes from the validated subject. Other users' bookings return 404.
+- GET `/api/admin/reservations` and GET `/api/admin/reservations/{id}` require Admin. Owner routes require User even for an administrator.
+- POST `/api/reservations` with `{"flightId":1,"numberOfSeats":2,"flightClassType":0,"expectedPrice":125.50}`. Class values 0, 1 and 2 mean economy, business and first class. The price is per seat. Confirmation returns 201 with the reservation Location.
+- PATCH `/api/reservations/{id}/cancel` with no body returns 204 on completion. Booking closes four hours before departure and cancellation closes 24 hours before departure.
+- On 202, wait for Retry-After and resubmit the same operation. Reservation also resumes pending work after a restart. On network errors or 503 retain the same key. A 409 may indicate sold_out, price_changed, cutoff, expired or key_conflict. Review availability and fare before making a new booking.
 
 Inventory holds last five minutes by default and are confirmed immediately. Configure `Holds__Minutes` and `Holds__ScanSeconds` (default 30). Internal calls use `X-Inventory-Key`. Only the reservation credential can call `/internal/inventory/holds` and its lookup, confirmation and release routes. Only the export credential can read `GET /internal/flights/export?pageSize=100` (maximum 500). Pass the returned nextCursor as cursor until null. Paging excludes later IDs and does not freeze edits. YARP exposes neither internal endpoint.
 
@@ -82,16 +86,18 @@ COMMIT;
 
 ### Service settings, key rotation and cutover
 
-For direct development runs use the environment variable names in [Compose](compose.yml). Set Auth's `ConnectionStrings__Auth`, `Cors__AllowedOrigins__0`, key paths and key IDs. Set the backend's `ConnectionStrings__ReservelyDB`. Use local SQL addresses and the matching service logins. For Inventory set `ConnectionStrings__Inventory`, `Internal__ReservationKey` and `Internal__ExportKey`. Set the backend's `Inventory__ReservationKey` to the first key. Point `Inventory__BaseAddress` on the backend and `Gateway__InventoryBaseAddress` on YARP at the Inventory host. Bind Inventory to `http://localhost:5187`, Auth to `http://localhost:5186`, backend to `http://localhost:5185` and Gateway to `http://localhost:5000`. Set `Jwt__Issuer` to the public Gateway origin without a trailing slash and `Jwt__Audience` to `Reservely` on all four hosts. Set `Jwt__AuthBaseAddress` on all three consumers to the internal Auth origin. Never give consumers a private key.
+Outside Development and Testing, use HTTPS origins for all Gateway upstreams and for Reservation connections to Auth and Inventory. Redirects are disabled on private Inventory requests.
+
+For direct development runs use the environment variable names in [Compose](compose.yml). Set Auth's `ConnectionStrings__Auth`, `Cors__AllowedOrigins__0`, key paths and key IDs. Set Reservation's `ConnectionStrings__ReservelyDB`. Use local SQL addresses and the matching service logins. For Inventory set `ConnectionStrings__Inventory`, `Internal__ReservationKey` and `Internal__ExportKey`. Set Reservation's `Inventory__ReservationKey` to the first key. Point `Inventory__BaseAddress` on Reservation and `Gateway__InventoryBaseAddress` on YARP at the Inventory host. Set `Gateway__ReservationBaseAddress` on YARP to the Reservation origin. Bind Inventory to `http://localhost:5187`, Auth to `http://localhost:5186`, Reservation to `http://localhost:5185` and Gateway to `http://localhost:5000`. Set `Jwt__Issuer` to the public Gateway origin without a trailing slash and `Jwt__Audience` to `Reservely` on all four hosts. Set `Jwt__AuthBaseAddress` on all three consumers to the internal Auth origin. Never give consumers a private key.
 
 1. For rotation, publish the next public key with a unique `Jwt__PublicKeys__1__Kid` and matching `Jwt__PublicKeys__1__Path` on all Auth replicas. Confirm discovery and allow at least five minutes for successful consumer cache refreshes.
 2. Switch `Jwt__ActiveKid` and `Jwt__PrivateKeyPath` together on all signers. Keep the old public key for at least ten minutes and 30 seconds after the last old signature. Consumers reject unknown keys and stop accepting cached keys after 15 minutes without a successful refresh.
-3. For the earlier Auth-only migration on a pre-Stage 4 release, stop old session writers and snapshot the shared database. Start Auth independently and verify its internal readiness and discovery before enabling traffic. Its migration removes plaintext refresh tokens and preserves accounts. Switch the backend, Gateway and frontend together. Everyone must sign in again.
+3. For the earlier Auth-only migration on a pre-Stage 4 release, stop old session writers and snapshot the shared database. Start Auth independently and verify its internal readiness and discovery before enabling traffic. Its migration removes plaintext refresh tokens and preserves accounts. Switch Reservation, Gateway and frontend together. Everyone must sign in again.
 4. To roll back, stop the new writers, restore the snapshot and matching prior releases together, invalidate restored sessions and sign in again. Never run both generations of session writers concurrently.
 
 ### Service-owned database schemas
 
-Auth applies migrations and seeds missing roles in `auth`. Inventory migrates `inventory` and seeds airports. The backend migrates `reservation`. All three schemas have separate migration histories in one database. The [development job](deploy/sql/provision-development.sql) uses SQL administration credentials only during provisioning. It grants `reservely_auth` access to Auth, `reservely_inventory` access to Inventory and `reservely_backend` access to Reservation.
+Auth applies migrations and seeds missing roles in `auth`. Inventory migrates `inventory` and seeds airports. Reservation migrates `reservation`. All three schemas have separate migration histories in one database. The [development job](deploy/sql/provision-development.sql) uses SQL administration credentials only during provisioning. It grants `reservely_auth` access to Auth, `reservely_inventory` access to Inventory and `reservely_backend` access to Reservation.
 
 Generate a new owner migration from the repository root with the matching .NET 10 EF tool:
 
@@ -99,7 +105,7 @@ Generate a new owner migration from the repository root with the matching .NET 1
 $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING = "replace-with-the-explicit-target-connection-string"
 dotnet ef migrations add <MigrationName> --project Backend/Services/Auth/Reservely.Auth.Infrastructure --startup-project Backend/Services/Auth/Reservely.Auth.Infrastructure --context AuthDbContext --output-dir Migrations
 dotnet ef migrations add <MigrationName> --project Backend/Services/Inventory/Reservely.Inventory.Infrastructure --startup-project Backend/Services/Inventory/Reservely.Inventory.Infrastructure --context InventoryDbContext --output-dir Migrations
-dotnet ef migrations add <MigrationName> --project Backend/Services/Reservation/Reservely.Reservation.Infrastructure --startup-project Backend/Reservely.API --context ReservationDbContext --output-dir Migrations
+dotnet ef migrations add <MigrationName> --project Backend/Services/Reservation/Reservely.Reservation.Infrastructure --startup-project Backend/Services/Reservation/Reservely.Reservation.Api --context ReservationDbContext --output-dir Migrations
 ```
 
 The design-time factories intentionally fail unless this variable is set; they never silently select a fallback database. For controlled deployments, apply each chain to that explicit connection or allow application startup to apply them:
@@ -107,12 +113,12 @@ The design-time factories intentionally fail unless this variable is set; they n
 ```powershell
 dotnet ef database update --project Backend/Services/Auth/Reservely.Auth.Infrastructure --startup-project Backend/Services/Auth/Reservely.Auth.Infrastructure --context AuthDbContext --connection $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING
 dotnet ef database update --project Backend/Services/Inventory/Reservely.Inventory.Infrastructure --startup-project Backend/Services/Inventory/Reservely.Inventory.Infrastructure --context InventoryDbContext --connection $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING
-dotnet ef database update --project Backend/Services/Reservation/Reservely.Reservation.Infrastructure --startup-project Backend/Reservely.API --context ReservationDbContext --connection $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING
+dotnet ef database update --project Backend/Services/Reservation/Reservely.Reservation.Infrastructure --startup-project Backend/Services/Reservation/Reservely.Reservation.Api --context ReservationDbContext --connection $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING
 ```
 
 For deployments outside Compose, run the SQLCMD-compatible [service permissions script](deploy/sql/service-permissions.sql) as a privileged provisioning identity before owner migrations. It creates the fixed owner schemas when absent, accepts pre-created database-user names through `AuthUser`, `InventoryUser`, and `ReservationUser`, grants each user DML plus table-migration rights only for its owner schema, and contains no login or credential creation.
 
-AutoMapper 15 and later requires a license key. This portfolio project may use the free Community license only while its owner meets AutoMapper's published eligibility rules. Obtain a valid key and expose it as `AUTOMAPPER_LICENSE_KEY` in the root `.env` or your shell; never commit it. Any deployment that is not Community-eligible must obtain a commercial license or replace AutoMapper with explicit mapping before release.
+
 
 ## Frontend verification
 
