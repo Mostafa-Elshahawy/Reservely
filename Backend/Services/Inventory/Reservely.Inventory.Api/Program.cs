@@ -31,6 +31,7 @@ public class Program
             throw new InvalidOperationException("Invalid hold duration or scan interval.");
         services.AddSingleton(settings);
         services.AddScoped<HoldStore>();
+        services.AddHostedService<ExpiryWorker>();
         services.AddProblemDetails();
         services.AddHealthChecks().AddCheck<InventoryReadiness>("inventory", timeout: TimeSpan.FromSeconds(5));
 
