@@ -51,10 +51,11 @@ jobs:
           SQLCMDPASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
           AUTH_DB_PASSWORD: Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           BACKEND_DB_PASSWORD: Backend!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          INVENTORY_DB_PASSWORD: Inventory!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
         run: |
           docker cp deploy/sql "$SQL_CONTAINER:/tmp/provision"
           for attempt in 1 2; do
-            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD \
+            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD \
               "$SQL_CONTAINER" bash provision-development.sh localhost
           done
           docker exec -w /tmp/provision -e SQLCMDPASSWORD "$SQL_CONTAINER" \
@@ -63,6 +64,7 @@ jobs:
       - name: Test backend
         env:
           AUTH_TEST_SQL: Server=127.0.0.1,1433;Database=ReservelyDB;User Id=reservely_auth;Password=Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable;TrustServerCertificate=true
+          INVENTORY_TEST_SQL: Server=127.0.0.1,1433;Database=ReservelyDB;User Id=reservely_inventory;Password=Inventory!${{ github.run_id }}-${{ github.run_attempt }}-Disposable;TrustServerCertificate=true
         run: >-
           dotnet test Backend/Reservely.sln
           --no-build
@@ -179,4 +181,4 @@ jobs:
         run: docker compose config --quiet
 
       - name: Build internal hosts and Gateway
-        run: docker compose build auth backend gateway
+        run: docker compose build auth inventory backend gateway

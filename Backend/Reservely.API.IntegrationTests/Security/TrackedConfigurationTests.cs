@@ -55,7 +55,8 @@ public sealed class TrackedConfigurationTests
         Assert.DoesNotContain("JWT_SECRET", values.Keys);
         Assert.Contains("NEXT_PUBLIC_API_BASE_URL", values.Keys);
         Assert.Contains("replace", values["MSSQL_SA_PASSWORD"], StringComparison.OrdinalIgnoreCase);
-        foreach (var name in new[] { "AUTH_DB_PASSWORD", "BACKEND_DB_PASSWORD", "AUTH_KEYS_DIR" })
+        foreach (var name in new[] { "AUTH_DB_PASSWORD", "BACKEND_DB_PASSWORD", "AUTH_KEYS_DIR",
+            "INVENTORY_DB_PASSWORD", "INVENTORY_RESERVATION_KEY", "INVENTORY_EXPORT_KEY" })
             Assert.Contains("replace", values[name], StringComparison.OrdinalIgnoreCase);
         Assert.Equal("http://localhost:5000/api", values["NEXT_PUBLIC_API_BASE_URL"]);
     }
@@ -68,15 +69,22 @@ public sealed class TrackedConfigurationTests
         var gateway = GetServiceBlock(compose, "gateway");
         var backend = GetServiceBlock(compose, "backend");
         var auth = GetServiceBlock(compose, "auth");
+        var inventory = GetServiceBlock(compose, "inventory");
+        Assert.DoesNotContain("ports:", inventory);
+        Assert.Contains("Gateway__InventoryBaseAddress: http://inventory:8080", gateway);
+        Assert.Contains("Inventory__BaseAddress: http://inventory:8080", backend);
+        Assert.Contains("User Id=reservely_inventory", inventory);
+        Assert.DoesNotContain("INVENTORY_EXPORT_KEY", backend);
+        Assert.DoesNotContain("INVENTORY_RESERVATION_KEY", gateway);
         Assert.DoesNotContain("ports:", auth);
         Assert.Contains("Jwt__PrivateKeyPath:", auth);
         Assert.DoesNotContain("JWT_SECRET", compose);
-        foreach (var consumer in new[] { gateway, backend })
+        foreach (var consumer in new[] { gateway, backend, inventory })
         {
             Assert.Contains("Jwt__AuthBaseAddress: http://auth:8080", consumer);
             Assert.DoesNotContain("PrivateKey", consumer);
         }
-        foreach (var host in new[] { auth, backend })
+        foreach (var host in new[] { auth, backend, inventory })
         {
             Assert.DoesNotContain("MSSQL_SA_PASSWORD", host);
             Assert.Contains("condition: service_completed_successfully", host);
