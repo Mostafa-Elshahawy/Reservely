@@ -23,10 +23,11 @@ public sealed class StubUpstream : IAsyncDisposable
     public bool MetadataUnavailable { get; set; }
     public string MetadataIssuer { get; set; } = "https://issuer.test";
 
-    public static System.Net.Http.Headers.AuthenticationHeaderValue Bearer(string role, bool expired = false, string subject = "abc", bool write = false)
+    public static System.Net.Http.Headers.AuthenticationHeaderValue Bearer(string role, bool expired = false, string subject = "abc", bool write = false, bool dual = false)
     {
         var now = DateTime.UtcNow.AddHours(expired ? -1 : 0);
         Claim[] claims = [new("sub", subject), new("email", "a@example.test"), new("role", role), new("jti", "id")];
+        if (dual) claims = [.. claims, new("role", "Admin")];
         if (write) claims = [.. claims, new("scope", "inventory.write")];
         var jwt = new JwtSecurityToken("https://issuer.test", "test", claims, now, now.AddMinutes(10),
             new SigningCredentials(Key, SecurityAlgorithms.RsaSha256));
@@ -116,7 +117,8 @@ public sealed class StubUpstream : IAsyncDisposable
                 context.Request.QueryString.Value ?? string.Empty,
                 context.Request.Headers["X-Correlation-ID"].ToString(),
                 context.Request.Headers.Authorization.ToString(),
-                context.Request.Headers.Cookie.ToString()),
+                context.Request.Headers.Cookie.ToString(),
+                context.Request.Headers["X-Inventory-Key"].ToString()),
                 cancellationToken: context.RequestAborted);
         });
 
@@ -147,4 +149,4 @@ public sealed record UpstreamRequest(
     string QueryString,
     string CorrelationId,
     string Authorization,
-    string Cookie);
+    string Cookie, string InventoryKey);
