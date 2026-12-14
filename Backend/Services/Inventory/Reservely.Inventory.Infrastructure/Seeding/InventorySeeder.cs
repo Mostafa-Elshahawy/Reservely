@@ -13,6 +13,10 @@ internal sealed class InventorySeeder(InventoryDbContext dbContext) : IInventory
 {
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        if (dbContext.Database.IsSqlServer())
+            await dbContext.Database.ExecuteSqlRawAsync(
+                "SELECT TOP (1) Id FROM [inventory].[Airports] WITH (UPDLOCK, HOLDLOCK)", cancellationToken);
         if (await dbContext.Airports.AnyAsync(cancellationToken))
         {
             return;
@@ -26,5 +30,6 @@ internal sealed class InventorySeeder(InventoryDbContext dbContext) : IInventory
             new Airport { Name = "JFK International Airport", City = "New York", Country = "USA", Gates = 13 },
             new Airport { Name = "King Abdulaziz Airport", City = "Jeddah", Country = "Saudi Arabia", Gates = 16 });
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }

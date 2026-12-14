@@ -1,0 +1,54 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Reservely.Inventory.Infrastructure.Persistence;
+using Reservely.Inventory.Infrastructure.Seeding;
+using Reservely.Security;
+
+namespace Reservely.Inventory.Api;
+
+public class Program
+{
+    public static async Task Main(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(args);
+        var config = builder.Configuration;
+        var connection = config.GetConnectionString("Inventory");
+        if (string.IsNullOrWhiteSpace(connection))
+            throw new InvalidOperationException("ConnectionStrings:Inventory is required.");
+
+        var services = builder.Services;
+        services.AddSingleton(new InternalAccess(config));
+        services.AddScoped(_ => new SqlConnection(connection));
+        services.AddInventoryPersistence(sp => sp.GetRequiredService<SqlConnection>());
+        services.AddLocalJwt(config);
+        services.AddAuthorization(options => options.AddPolicy("InventoryWrite", policy =>
+            policy.RequireRole("Admin").RequireClaim("scope", "inventory.write")));
+        services.AddProblemDetails();
+        services.AddHealthChecks().AddCheck<InventoryReadiness>("inventory", timeout: TimeSpan.FromSeconds(5));
+
+        var app = builder.Build();
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+            if (db.Database.IsSqlServer()) await db.Database.MigrateAsync();
+            else await db.Database.EnsureCreatedAsync();
+            await scope.ServiceProvider.GetRequiredService<IInventorySeeder>().SeedAsync();
+        }
+        app.UseExceptionHandler();
+        app.UseStatusCodePages();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+        app.MapHealthChecks("/health/ready");
+        await app.RunAsync();
+    }
+}
+
+internal sealed class InventoryReadiness(InventoryDbContext db, PublicKeyCache keys) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        => await db.Database.CanConnectAsync(cancellationToken) && await keys.EnsureAsync(null, cancellationToken)
+            ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
+}
