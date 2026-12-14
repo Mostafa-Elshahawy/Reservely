@@ -14,6 +14,7 @@ public sealed class ProjectReferenceTests
     {
         var path = Path.Combine(RepositoryPaths.Backend, project, project + ".csproj");
         Assert.DoesNotContain("Reservely.Auth.", File.ReadAllText(path));
+        Assert.DoesNotContain("Reservely.Inventory.", File.ReadAllText(path));
         Assert.DoesNotContain("AspNetCore.Identity", File.ReadAllText(path));
     }
 

@@ -5,12 +5,13 @@ namespace Reservely.Gateway.Configuration;
 
 public static class GatewayRoutes
 {
+    public const string Inventory = "inventory";
     public const string Auth = "auth";
     private const string Legacy = "legacy-api";
 
     public static (
         IReadOnlyList<RouteConfig> Routes,
-        IReadOnlyList<ClusterConfig> Clusters) Create(Uri upstreamBaseAddress, Uri authBaseAddress)
+        IReadOnlyList<ClusterConfig> Clusters) Create(Uri upstreamBaseAddress, Uri authBaseAddress, Uri inventoryBaseAddress)
     {
         const string user = "/api/user/{userId}/userreservation";
         List<RouteConfig> routes =
@@ -21,12 +22,12 @@ public static class GatewayRoutes
             Route(Auth, "GET", "/api/users/users", "Admin"),
             Route(Auth, "POST", "/api/users/assignRole", "Admin"),
             Route(Auth, "DELETE", "/api/users/unassignRole", "Admin"),
-            Route(Legacy, "GET", "/api/flight/all"),
-            Route(Legacy, "GET", "/api/flight/get/{id}"),
-            Route(Legacy, "GET", "/api/flight/searchAvailability", limiter: GatewayRateLimitPolicies.PublicSearch),
-            Route(Legacy, "POST", "/api/flight/create", "Admin"),
-            Route(Legacy, "PATCH", "/api/flight/update/{id}", "Admin"),
-            Route(Legacy, "DELETE", "/api/flight/delete/{id}", "Admin"),
+            Route(Inventory, "GET", "/api/flight/all"),
+            Route(Inventory, "GET", "/api/flight/get/{id}"),
+            Route(Inventory, "GET", "/api/flight/searchAvailability", limiter: GatewayRateLimitPolicies.PublicSearch),
+            Route(Inventory, "POST", "/api/flight/create", "Admin"),
+            Route(Inventory, "PATCH", "/api/flight/update/{id}", "Admin"),
+            Route(Inventory, "DELETE", "/api/flight/delete/{id}", "Admin"),
             Route(Legacy, "GET", "/api/reservation/all", "Admin"),
             Route(Legacy, "GET", "/api/reservation/{id:int}", "Admin"),
             Route(Legacy, "GET", user + "/all", "User"),
@@ -37,7 +38,7 @@ public static class GatewayRoutes
         foreach (var action in new[] { "register", "login", "refresh", "logout", "revoke" })
             routes.Add(Route(Auth, "POST", "/api/auth/" + action, limiter: GatewayRateLimitPolicies.Session));
 
-        return (routes, [Cluster(Legacy, upstreamBaseAddress), Cluster(Auth, authBaseAddress)]);
+        return (routes, [Cluster(Legacy, upstreamBaseAddress), Cluster(Auth, authBaseAddress), Cluster(Inventory, inventoryBaseAddress)]);
     }
 
     private static RouteConfig Route(string cluster, string method, string path,

@@ -31,7 +31,8 @@ public class Program
             options.AddPolicy("User", policy => policy.RequireRole("User"));
         });
         var authBaseAddress = new Uri(builder.Configuration["Jwt:AuthBaseAddress"]!);
-        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.UpstreamBaseAddress, authBaseAddress);
+        var inventoryAddress = new Uri(builder.Configuration["Gateway:InventoryBaseAddress"]!);
+        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.UpstreamBaseAddress, authBaseAddress, inventoryAddress);
 
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -95,8 +96,14 @@ public class Program
                 client.BaseAddress = gatewayOptions.UpstreamBaseAddress;
                 client.Timeout = TimeSpan.FromSeconds(2);
             });
+        builder.Services.AddHttpClient("inventory-health", client =>
+        {
+            client.BaseAddress = inventoryAddress;
+            client.Timeout = TimeSpan.FromSeconds(2);
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         builder.Services
             .AddHealthChecks()
+            .AddCheck<InventoryHealth>("inventory", tags: ["ready"], timeout: TimeSpan.FromSeconds(3))
             .AddCheck(
                 "self",
                 () => HealthCheckResult.Healthy(),
@@ -143,8 +150,12 @@ public class Program
                 transformBuilderContext.AddResponseTransform(context =>
                     InternalLocationResponseTransform.ApplyAsync(
                         context,
-                        transformBuilderContext.Route.ClusterId == GatewayRoutes.Auth
-                            ? authBaseAddress : gatewayOptions.UpstreamBaseAddress));
+                        transformBuilderContext.Route.ClusterId switch
+                        {
+                            GatewayRoutes.Auth => authBaseAddress,
+                            GatewayRoutes.Inventory => inventoryAddress,
+                            _ => gatewayOptions.UpstreamBaseAddress
+                        }));
             });
 
         var app = builder.Build();
@@ -180,5 +191,15 @@ public class Program
         app.MapReverseProxy();
 
         app.Run();
+    }
+}
+
+internal sealed class InventoryHealth(IHttpClientFactory factory) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        using var client = factory.CreateClient("inventory-health");
+        using var response = await client.GetAsync("/health/ready", cancellationToken);
+        return response.IsSuccessStatusCode ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
     }
 }

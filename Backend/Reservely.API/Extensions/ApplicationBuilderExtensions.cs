@@ -12,10 +12,7 @@ public static class ServiceCollectionExtensions
         builder.Services.AddControllers();
 
         builder.Services.AddLocalJwt(builder.Configuration);
-        builder.Services.AddAuthorization(options =>
-            options.AddPolicy("InventoryWrite", policy => policy
-                .RequireRole("Admin")
-                .RequireClaim("scope", "inventory.write")));
+        builder.Services.AddAuthorization();
 
         builder.Services.AddEndpointsApiExplorer();
 

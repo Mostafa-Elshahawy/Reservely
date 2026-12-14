@@ -196,9 +196,6 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         builder.ConfigureTestServices(services =>
         {
             services.AddHttpClient("inventory").AddHttpMessageHandler(() => new LostResponseHandler(this));
-            services.RemoveAll<DbContextOptions<InventoryDbContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<InventoryDbContext>>();
-            services.AddDbContext<InventoryDbContext>(options => options.UseSqlite(_connection));
             services.RemoveAll<DbContextOptions<ReservationDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<ReservationDbContext>>();
             services.AddDbContext<ReservationDbContext>(options =>

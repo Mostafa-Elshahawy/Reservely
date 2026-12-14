@@ -1,8 +1,6 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Reservely.Inventory.Domain.Repositories;
-using Reservely.Inventory.Infrastructure.Repositories;
 using Reservely.Inventory.Infrastructure.Seeding;
 
 namespace Reservely.Inventory.Infrastructure.Persistence;
@@ -23,7 +21,6 @@ public static class InventoryPersistence
                 sqlServerOptionsAction: sql =>
                     sql.MigrationsHistoryTable(MigrationsHistoryTable, Schema)));
         services.AddScoped<IInventorySeeder, InventorySeeder>();
-        services.AddScoped<IFlightRepository, FlightRepository>();
 
         return services;
     }

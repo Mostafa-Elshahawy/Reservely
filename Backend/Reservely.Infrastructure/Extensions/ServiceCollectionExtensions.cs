@@ -9,8 +9,6 @@ using Reservely.Infrastructure.Transactions;
 using Reservely.Reservation.Domain.Authorization;
 using Reservely.Reservation.Infrastructure.Persistence;
 using System.Net.Http;
-using Reservely.Inventory.Infrastructure.Persistence;
-using Reserverly.Domain.Interfaces;
 
 namespace Reservely.Infrastructure.Extensions;
 
@@ -25,8 +23,6 @@ public static class ServiceCollectionExtensions
                 "Connection string 'ReservelyDB' is required.");
 
         services.AddScoped<DbConnection>(_ => new SqlConnection(connectionString));
-        services.AddInventoryPersistence(sp => sp.GetRequiredService<DbConnection>());
-        services.AddScoped<IFlightAuthorizationService, FlightAuthorizationService>();
         services.AddReservationPersistence(
             serviceProvider => serviceProvider.GetRequiredService<DbConnection>());
 

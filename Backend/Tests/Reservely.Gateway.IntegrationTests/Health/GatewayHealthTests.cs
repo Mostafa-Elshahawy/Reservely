@@ -42,7 +42,8 @@ public sealed class GatewayHealthTests
         await using var api = await StubUpstream.StartAsync(ct);
         await using var auth = await StubUpstream.StartAsync(ct);
         auth.MetadataIssuer = "https://other.test";
-        await using var factory = new ReservelyGatewayFactory(api.BaseAddress, auth: auth.BaseAddress);
+        await using var inventory = await StubUpstream.StartAsync(ct);
+        await using var factory = new ReservelyGatewayFactory(api.BaseAddress, auth: auth.BaseAddress, inventory: inventory.BaseAddress);
         using var client = factory.CreateClient();
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready", ct)).StatusCode);
         client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User");
@@ -50,6 +51,7 @@ public sealed class GatewayHealthTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/.well-known/jwks.json", ct)).StatusCode);
         Assert.Equal(1, auth.RequestCount);
         Assert.Equal(1, api.RequestCount);
+        Assert.Equal(1, inventory.RequestCount);
     }
 
     [Fact]

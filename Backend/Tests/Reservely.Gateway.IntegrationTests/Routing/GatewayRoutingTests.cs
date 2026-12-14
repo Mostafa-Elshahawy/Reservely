@@ -27,6 +27,20 @@ public sealed class GatewayRoutingTests
     }
 
     [Fact]
+    public async Task FlightClusterDoesNotExposeCommands()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var backend = await StubUpstream.StartAsync(ct);
+        await using var inventory = await StubUpstream.StartAsync(ct);
+        await using var gateway = new ReservelyGatewayFactory(backend.BaseAddress, inventory: inventory.BaseAddress);
+        using var client = gateway.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/flight/all", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/internal/inventory/holds", null, ct)).StatusCode);
+        Assert.Equal(1, inventory.RequestCount);
+        Assert.Equal(0, backend.RequestCount);
+    }
+
+    [Fact]
     public async Task RejectsUnknownRoute()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
