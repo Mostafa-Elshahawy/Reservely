@@ -103,12 +103,28 @@ public sealed class ProjectReferenceTests
         }
     }
 
+    [Fact]
+    public void ReferencePathsUsePortableSeparators()
+    {
+        var project = XDocument.Parse("""
+            <Project><ItemGroup>
+              <ProjectReference Include="..\Domain\Domain.csproj" />
+              <ProjectReference Include="../Other/Other.csproj" />
+            </ItemGroup></Project>
+            """);
+
+        Assert.Equal(["../Domain/Domain.csproj", "../Other/Other.csproj"], ReadProjectReferences(project));
+    }
+
     private static string[] ReadProjectReferences(string projectPath) =>
-        XDocument.Load(projectPath)
+        ReadProjectReferences(XDocument.Load(projectPath));
+
+    private static string[] ReadProjectReferences(XDocument project) =>
+        project
             .Descendants("ProjectReference")
             .Select(reference => (string?)reference.Attribute("Include"))
             .Where(reference => !string.IsNullOrWhiteSpace(reference))
-            .Cast<string>()
+            .Select(reference => reference!.Replace('\\', '/'))
             .ToArray();
 
     private static bool IsWithin(string candidatePath, string parentPath) =>
