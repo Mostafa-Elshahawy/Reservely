@@ -1,108 +1,127 @@
-using Microsoft.EntityFrameworkCore;
+using System.Net;
+using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using Reservely.API.IntegrationTests.Infrastructure;
-using Reservely.Inventory.Infrastructure.Persistence;
+using Reservely.Gateway.IntegrationTests.Infrastructure;
 using Reservely.Reservation.Infrastructure.Persistence;
-using Reserverly.Application.Reservations.Transactions;
-using ReservationEntity = Reservely.Reservation.Domain.Entities.Reservation;
-using ReservationStatus = Reservely.Reservation.Domain.Entities.ReservationStatus;
+using Xunit;
 
 namespace Reservely.API.IntegrationTests.Reservations;
 
 [Collection(nameof(ReservelyApiFactory))]
-public sealed class BookingTransactionTests(ReservelyApiFactory factory)
-    : IClassFixture<ReservelyApiFactory>, IAsyncLifetime
+public sealed class BookingTransactionTests(ReservelyApiFactory factory) : IClassFixture<ReservelyApiFactory>, IAsyncLifetime
 {
-    [Fact]
-    public async Task InventoryFailure_RollsBackSeatChange()
-    {
-        var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
-        await using var scope = factory.Services.CreateAsyncScope();
-        var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-        var reservations = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
-        var coordinator = scope.ServiceProvider
-            .GetRequiredService<IBookingTransactionCoordinator>();
-        var cancellationToken = TestContext.Current.CancellationToken;
-
-        await Assert.ThrowsAsync<BookingTestException>(() => coordinator.ExecuteAsync<int>(
-            async token =>
-            {
-                var flightClass = await inventory.FlightClasses
-                    .SingleAsync(item => item.FlightId == flightId, token);
-                flightClass.AvailableSeats -= 2;
-                await inventory.SaveChangesAsync(token);
-                throw new BookingTestException();
-            },
-            cancellationToken));
-
-        inventory.ChangeTracker.Clear();
-        reservations.ChangeTracker.Clear();
-        Assert.Equal(
-            20,
-            await inventory.FlightClasses
-                .Where(item => item.FlightId == flightId)
-                .Select(item => item.AvailableSeats)
-                .SingleAsync(cancellationToken));
-        Assert.Equal(0, await reservations.Reservations.CountAsync(cancellationToken));
-    }
-
-    [Fact]
-    public async Task ReservationFailure_RollsBackInsertedReservation()
-    {
-        var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
-        await using var scope = factory.Services.CreateAsyncScope();
-        var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-        var reservations = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
-        var coordinator = scope.ServiceProvider
-            .GetRequiredService<IBookingTransactionCoordinator>();
-        var cancellationToken = TestContext.Current.CancellationToken;
-
-        await Assert.ThrowsAsync<BookingTestException>(() => coordinator.ExecuteAsync<int>(
-            async token =>
-            {
-                reservations.Reservations.Add(CreateReservation(flightId));
-                await reservations.SaveChangesAsync(token);
-                throw new BookingTestException();
-            },
-            cancellationToken));
-
-        inventory.ChangeTracker.Clear();
-        reservations.ChangeTracker.Clear();
-        Assert.Equal(0, await reservations.Reservations.CountAsync(cancellationToken));
-        Assert.Equal(
-            20,
-            await inventory.FlightClasses
-                .Where(item => item.FlightId == flightId)
-                .Select(item => item.AvailableSeats)
-                .SingleAsync(cancellationToken));
-    }
-
     public async ValueTask InitializeAsync() => await factory.ResetDatabaseAsync();
-
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private static ReservationEntity CreateReservation(int flightId) => new()
+    [Theory]
+    [InlineData("before-send")]
+    [InlineData("/holds")]
+    [InlineData("/confirm")]
+    [InlineData("/release")]
+    public async Task LostResponseResumesExactlyOnce(string lost)
     {
-        UserId = "transaction-test-user",
-        NumberOfSeats = 2,
-        ReservationStatus = ReservationStatus.Pending,
-        FlightId = flightId,
-        CabinClassCode = "Economy",
-        PricePerSeat = 125.50m,
-        Airline = "Snapshot Air",
-        FlightNumber = "SA200",
-        FlightStatusCode = "Scheduled",
-        DepartureLounge = 3,
-        ArrivalLounge = 7,
-        DepartureTime = DateTime.UtcNow.AddDays(3),
-        ArrivalTime = DateTime.UtcNow.AddDays(3).AddHours(2),
-        DepartureAirportName = "Cairo International Airport",
-        ArrivalAirportName = "Heathrow Airport",
-        DepartureCity = "Cairo",
-        DepartureCountry = "Egypt",
-        ArrivalCity = "London",
-        ArrivalCountry = "UK"
-    };
+        var ct = TestContext.Current.CancellationToken;
+        using var client = factory.CreateClient();
+        var user = Guid.NewGuid().ToString();
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User", subject: user);
+        var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
+        var path = $"/api/user/{user}/userreservation";
+        var body = new { numberOfSeats = 2, flightId, flightClassType = 0, expectedPrice = 125.50m };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path + "/create", body, ct)).StatusCode);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        factory.LoseResponse = lost;
+        using var first = await client.PostAsJsonAsync(path + "/create", body, ct);
+        Assert.Equal(lost == "/release" ? HttpStatusCode.Created : HttpStatusCode.Accepted, first.StatusCode);
+        await ResumeAsync(ct);
+        using var retry = await client.PostAsJsonAsync(path + "/create", body, ct);
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        var replay = await client.PostAsJsonAsync(path + "/create", body, ct);
+        Assert.Equal(retry.Headers.Location, replay.Headers.Location);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path + "/create", body with { numberOfSeats = 1 }, ct)).StatusCode);
+        var id = await factory.GetReservationIdForUserAsync(user);
+        client.DefaultRequestHeaders.Remove("Idempotency-Key");
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var cancel = path + "/cancel/" + id;
+        var response = await client.PatchAsync(cancel, null, ct);
+        Assert.Equal(lost == "/release" ? HttpStatusCode.Accepted : HttpStatusCode.NoContent, response.StatusCode);
+        await ResumeAsync(ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsync(cancel, null, ct)).StatusCode);
+        Assert.Equal(2, await factory.GetReservationStatusValueAsync(id));
+        Assert.Equal(20, await factory.AvailableAsync());
+    }
 
-    private sealed class BookingTestException : Exception;
+    [Fact]
+    public async Task SameKeyIsIsolatedByUserAndCancellationCutoffIsEnforced()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddHours(24));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        foreach (var user in new[] { "first", "second" })
+        {
+            client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User", subject: user);
+            using var response = await client.PostAsJsonAsync($"/api/user/{user}/userreservation/create",
+                new { numberOfSeats = 1, flightId, flightClassType = 0, expectedPrice = 125.50m }, ct);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+        var id = await factory.GetReservationIdForUserAsync("second");
+        client.DefaultRequestHeaders.Remove("Idempotency-Key");
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var cancel = await client.PatchAsync($"/api/user/second/userreservation/cancel/{id}", null, ct);
+        Assert.Equal(HttpStatusCode.Conflict, cancel.StatusCode);
+        Assert.Equal(18, await factory.AvailableAsync());
+    }
+
+    [Fact]
+    public async Task ConfirmedInventorySurvivesLocalInsertFailure()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
+        await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER FailInsert BEFORE INSERT ON Reservations BEGIN SELECT RAISE(ABORT, 'injected'); END", ct);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User", subject: "owner");
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
+        using var result = await client.PostAsJsonAsync("/api/user/owner/userreservation/create",
+            new { flightId, flightClassType = 0, numberOfSeats = 2, expectedPrice = 125.50m }, ct);
+        Assert.Equal(HttpStatusCode.Accepted, result.StatusCode);
+        Assert.False(await db.Reservations.AnyAsync(ct));
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER FailInsert", ct);
+        await ResumeAsync(ct);
+        Assert.Equal(18, await factory.AvailableAsync());
+        Assert.Equal(1, await db.Reservations.CountAsync(ct));
+    }
+
+    [Fact]
+    public async Task ReplacementWorkerReclaimsAbandonedLease()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
+            db.Operations.Add(new Reservely.Reservation.Domain.Entities.BookingOperation
+            {
+                UserId = "owner", Key = Guid.NewGuid(), FlightId = flightId, SeatCount = 2,
+                ClassCode = "economy", ExpectedPrice = 125.50m, Attempts = 1,
+                CreatedUtc = DateTime.UtcNow.AddMinutes(-1), NextAttemptUtc = DateTime.UtcNow.AddSeconds(-1),
+                Version = Guid.NewGuid()
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        await ResumeAsync(ct);
+        Assert.True(await factory.GetReservationIdForUserAsync("owner") > 0);
+        Assert.Equal(18, await factory.AvailableAsync());
+    }
+
+    private async Task ResumeAsync(CancellationToken ct)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
+        await db.Operations.ExecuteUpdateAsync(s => s.SetProperty(o => o.NextAttemptUtc, DateTime.UtcNow.AddMinutes(-1)), ct);
+        await scope.ServiceProvider.GetRequiredService<Reservely.Infrastructure.Transactions.BookingWorkflow>().RecoverAsync(ct);
+    }
 }

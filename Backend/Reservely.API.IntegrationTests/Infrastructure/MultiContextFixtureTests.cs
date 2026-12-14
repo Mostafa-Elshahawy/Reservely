@@ -22,9 +22,10 @@ public sealed class MultiContextFixtureTests(ReservelyApiFactory factory)
         var userId = Guid.NewGuid().ToString();
         var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
         client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User", subject: userId);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
         using var reservation = await client.PostAsJsonAsync(
             $"/api/user/{userId}/userreservation/create",
-            new { numberOfSeats = 1, flightId, flightClassType = 0 },
+            new { numberOfSeats = 1, flightId, flightClassType = 0, expectedPrice = 125.50m },
             cancellationToken);
         Assert.Equal(HttpStatusCode.Created, reservation.StatusCode);
 

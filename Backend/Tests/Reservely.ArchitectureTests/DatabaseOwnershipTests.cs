@@ -131,7 +131,10 @@ public sealed class DatabaseOwnershipTests
         using var context = new ReservationDbContext(options);
         var entityTypes = context.Model.GetEntityTypes().ToArray();
 
-        var reservation = Assert.Single(entityTypes);
+        Assert.Equal(2, entityTypes.Length);
+        Assert.All(entityTypes, entity => Assert.Equal("reservation", entity.GetSchema()));
+        Assert.Contains(entityTypes, entity => entity.ClrType == typeof(Reservely.Reservation.Domain.Entities.BookingOperation));
+        var reservation = Assert.Single(entityTypes, entity => entity.ClrType == typeof(ReservationEntity));
         Assert.Equal(typeof(ReservationEntity), reservation.ClrType);
         Assert.Equal("reservation", reservation.GetSchema());
     }

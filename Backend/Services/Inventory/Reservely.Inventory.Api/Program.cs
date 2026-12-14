@@ -48,6 +48,7 @@ public class Program
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapHoldEndpoints();
+        app.MapFlights();
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
         app.MapHealthChecks("/health/ready");
         await app.RunAsync();

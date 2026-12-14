@@ -1,5 +1,4 @@
 using AutoMapper;
-using Reservely.Inventory.Domain.Entities;
 using Reservely.Reservation.Domain.Entities;
 
 namespace Reserverly.Application.Reservations.Dto;

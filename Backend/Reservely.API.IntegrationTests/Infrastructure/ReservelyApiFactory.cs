@@ -18,6 +18,39 @@ namespace Reservely.API.IntegrationTests.Infrastructure;
 
 public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    public string? LoseResponse { get; set; }
+    private readonly string key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    private WebApplicationFactory<Inventory.Api.Program> inventoryHost = null!;
+    public HttpClient InventoryClient { get; private set; } = null!;
+
+    private sealed class LostResponseHandler(ReservelyApiFactory factory) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (factory.LoseResponse == "before-send" && request.Method == HttpMethod.Post)
+            {
+                factory.LoseResponse = null;
+                throw new HttpRequestException("Failed before sending.");
+            }
+            var result = await base.SendAsync(request, ct);
+            if (factory.LoseResponse is string suffix && request.RequestUri!.AbsolutePath.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                factory.LoseResponse = null;
+                result.Dispose();
+                throw new HttpRequestException("Response lost after commit.");
+            }
+            return result;
+        }
+    }
+
+    public HttpClient NewInventoryClient() => inventoryHost.CreateClient();
+
+    public async Task<int> AvailableAsync()
+    {
+        using var scope = inventoryHost.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().FlightClasses.SingleAsync()).AvailableSeats;
+    }
+
     public Uri? AuthAddress { get; init; }
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly SemaphoreSlim _databaseLock = new(1, 1);
@@ -29,6 +62,23 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
     {
         await _connection.OpenAsync();
         if (AuthAddress == null) _issuer = await StubUpstream.StartAsync(TestContext.Current.CancellationToken);
+        inventoryHost = new WebApplicationFactory<Inventory.Api.Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseUrls("http://127.0.0.1:0");
+            builder.UseSetting("ConnectionStrings:Inventory", "Data Source=unused");
+            builder.UseSetting("Internal:ReservationKey", key);
+            builder.UseSetting("Internal:ExportKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+            builder.UseSetting("Jwt:AuthBaseAddress", (AuthAddress ?? _issuer!.BaseAddress).ToString());
+            builder.UseSetting("Jwt:Issuer", AuthAddress == null ? "https://issuer.test" : "https://gateway.test");
+            builder.UseSetting("Jwt:Audience", AuthAddress == null ? "test" : "reservely-test");
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IDbContextOptionsConfiguration<InventoryDbContext>>();
+                services.AddDbContext<InventoryDbContext>(options => options.UseSqlite(_connection));
+            });
+        });
+        inventoryHost.UseKestrel(0);
+        InventoryClient = inventoryHost.CreateClient();
         _hostClient = CreateClient();
 
         await ResetDatabaseAsync();
@@ -40,14 +90,15 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
         try
         {
             await using var scope = Services.CreateAsyncScope();
-            var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+            await using var inventoryScope = inventoryHost.Services.CreateAsyncScope();
+            var inventory = inventoryScope.ServiceProvider.GetRequiredService<InventoryDbContext>();
             var reservation = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
 
             await inventory.Database.EnsureDeletedAsync();
             await inventory.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
             await reservation.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
 
-            await scope.ServiceProvider.GetRequiredService<IInventorySeeder>().SeedAsync();
+            await inventoryScope.ServiceProvider.GetRequiredService<IInventorySeeder>().SeedAsync();
         }
         finally
         {
@@ -57,7 +108,7 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
 
     public async Task<(int DepartureId, int ArrivalId)> GetSeededAirportIdsAsync()
     {
-        await using var scope = Services.CreateAsyncScope();
+        await using var scope = inventoryHost.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var airportIds = await dbContext.Airports
             .OrderBy(airport => airport.Id)
@@ -70,14 +121,14 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
 
     public async Task<int> CountFlightsAsync()
     {
-        await using var scope = Services.CreateAsyncScope();
+        await using var scope = inventoryHost.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         return await dbContext.Flights.CountAsync();
     }
 
     public async Task<int> SeedFlightAsync(DateTime departureTime)
     {
-        await using var scope = Services.CreateAsyncScope();
+        await using var scope = inventoryHost.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var airportIds = await dbContext.Airports
             .OrderBy(airport => airport.Id)
@@ -131,32 +182,25 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
             .SingleOrDefaultAsync();
     }
 
-    public async Task DeleteFlightAsync(int flightId)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-        var flight = await dbContext.Flights.SingleAsync(item => item.Id == flightId);
-        dbContext.Flights.Remove(flight);
-        await dbContext.SaveChangesAsync();
-    }
-
     public void SetDatabaseReady(bool isReady) =>
         _databaseReadinessProbe.IsReady = isReady;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("Inventory:BaseAddress", InventoryClient.BaseAddress!.ToString());
+        builder.UseSetting("Inventory:ReservationKey", key);
         builder.UseSetting("Jwt:AuthBaseAddress", (AuthAddress ?? _issuer!.BaseAddress).ToString());
         builder.UseSetting("Jwt:Issuer", AuthAddress == null ? "https://issuer.test" : "https://gateway.test");
         builder.UseSetting("Jwt:Audience", AuthAddress == null ? "test" : "reservely-test");
         builder.ConfigureTestServices(services =>
         {
+            services.AddHttpClient("inventory").AddHttpMessageHandler(() => new LostResponseHandler(this));
             services.RemoveAll<DbContextOptions<InventoryDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<InventoryDbContext>>();
+            services.AddDbContext<InventoryDbContext>(options => options.UseSqlite(_connection));
             services.RemoveAll<DbContextOptions<ReservationDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<ReservationDbContext>>();
-            services.AddDbContext<InventoryDbContext>(options =>
-                options.UseSqlite(_connection));
             services.AddDbContext<ReservationDbContext>(options =>
                 options.UseSqlite(_connection));
             services.RemoveAll<IDatabaseReadinessProbe>();
@@ -167,6 +211,7 @@ public sealed class ReservelyApiFactory : WebApplicationFactory<Program>, IAsync
     public override async ValueTask DisposeAsync()
     {
         _hostClient?.Dispose();
+        if (inventoryHost != null) await inventoryHost.DisposeAsync();
         _databaseLock.Dispose();
         await _connection.DisposeAsync();
         await base.DisposeAsync();

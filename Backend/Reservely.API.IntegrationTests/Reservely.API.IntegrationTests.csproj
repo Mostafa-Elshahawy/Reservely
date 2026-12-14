@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Compile Include="../Tests/Reservely.Gateway.IntegrationTests/Infrastructure/StubUpstream.cs" Link="Infrastructure/StubUpstream.cs" />
+    <ProjectReference Include="../Services/Inventory/Reservely.Inventory.Api/Reservely.Inventory.Api.csproj" />
     <ProjectReference Include="..\Reservely.API\Reservely.API.csproj" />
     <ProjectReference Include="..\Reservely.Infrastructure\Reservely.Infrastructure.csproj" />
     <ProjectReference Include="..\Reserverly.Application\Reserverly.Application.csproj" />

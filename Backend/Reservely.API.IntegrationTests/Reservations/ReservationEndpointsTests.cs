@@ -114,8 +114,14 @@ public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
             user,
             flightId,
             cancellationToken);
-        await factory.DeleteFlightAsync(flightId);
+        using var admin = factory.NewInventoryClient();
+        admin.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("Admin", write: true);
+        using var deletion = await admin.DeleteAsync($"/api/flight/delete/{flightId}", cancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, deletion.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/flight/get/{flightId}", cancellationToken)).StatusCode);
 
+        client.DefaultRequestHeaders.Remove("Idempotency-Key");
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
         using var response = await client.PatchAsync(
             $"/api/user/{user}/userreservation/cancel/{reservationId}",
             null,
@@ -123,6 +129,7 @@ public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(2, await factory.GetReservationStatusValueAsync(reservationId));
+        Assert.Equal(20, await factory.AvailableAsync());
     }
 
     public async ValueTask InitializeAsync() => await factory.ResetDatabaseAsync();
@@ -135,13 +142,14 @@ public sealed class ReservationEndpointsTests(ReservelyApiFactory factory)
         int flightId,
         CancellationToken cancellationToken)
     {
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
         using var response = await client.PostAsJsonAsync(
             $"/api/user/{userId}/userreservation/create",
             new
             {
                 numberOfSeats = 2,
                 flightId,
-                flightClassType = 0
+                flightClassType = 0, expectedPrice = 125.50m
             },
             cancellationToken);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);

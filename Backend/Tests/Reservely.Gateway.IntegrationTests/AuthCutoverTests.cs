@@ -25,7 +25,7 @@ public sealed class AuthCutoverTests
         backend.UseKestrel(0);
         await backend.InitializeAsync();
         using var backendClient = backend.CreateClient();
-        await using var gateway = new ReservelyGatewayFactory(backendClient.BaseAddress!, auth: authClient.BaseAddress)
+        await using var gateway = new ReservelyGatewayFactory(backendClient.BaseAddress!, auth: authClient.BaseAddress, inventory: backend.InventoryClient.BaseAddress)
             .WithWebHostBuilder(builder =>
             {
                 builder.UseSetting("Jwt:Issuer", "https://gateway.test");
@@ -54,8 +54,12 @@ public sealed class AuthCutoverTests
 
         var owner = await Register("owner@example.test");
         var flightId = await backend.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
-        using var booking = await client.PostAsJsonAsync($"/api/user/{owner.Id}/userreservation/create",
-            new { numberOfSeats = 1, flightId, flightClassType = 0 }, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/user/{owner.Id}/userreservation/create")
+        {
+            Content = JsonContent.Create(new { numberOfSeats = 1, flightId, flightClassType = 0, expectedPrice = 125.50m })
+        };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var booking = await client.SendAsync(request, ct);
         Assert.Equal(HttpStatusCode.Created, booking.StatusCode);
         var id = await backend.GetReservationIdForUserAsync(owner.Id);
 

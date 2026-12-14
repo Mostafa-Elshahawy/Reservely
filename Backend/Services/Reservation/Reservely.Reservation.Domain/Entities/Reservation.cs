@@ -4,6 +4,8 @@ namespace Reservely.Reservation.Domain.Entities;
 
 public class Reservation
 {
+    public Guid BookingId { get; init; }
+    public Guid HoldId { get; init; }
     public int Id { get; set; }
     public string UserId { get; init; } = default!;
     public int NumberOfSeats { get; init; }
@@ -36,5 +38,6 @@ public enum ReservationStatus
 {
     Pending,
     Confirmed,
-    Cancelled
+    Cancelled,
+    CancellationPending
 }

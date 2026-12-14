@@ -1,4 +1,6 @@
 using System.Net;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Reservely.API.IntegrationTests.Infrastructure;
 using Reservely.Gateway.IntegrationTests.Infrastructure;
 
@@ -23,6 +25,23 @@ public sealed class HealthEndpointTests(ReservelyApiFactory factory)
         using var ready = await client.GetAsync("/health/ready", ct);
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+    }
+
+    [Fact]
+    public async Task WrongInventoryCredentialBlocksReadiness()
+    {
+        await using var broken = factory.WithWebHostBuilder(b => b.UseSetting("Inventory:ReservationKey",
+            Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))));
+        using var client = broken.CreateClient();
+        var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProductionRejectsPlaintextInventoryAddress()
+    {
+        await using var broken = factory.WithWebHostBuilder(b => b.UseEnvironment("Production").UseSetting("ConnectionStrings:ReservelyDB", "Data Source=unused"));
+        Assert.Contains("HTTPS", Assert.Throws<InvalidOperationException>(() => broken.CreateClient()).Message);
     }
 
     [Theory]

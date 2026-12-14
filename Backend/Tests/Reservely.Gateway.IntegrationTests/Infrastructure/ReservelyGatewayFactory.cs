@@ -7,12 +7,13 @@ public sealed class ReservelyGatewayFactory(
     Uri upstreamBaseAddress,
     int? publicSearchPermitLimit = null,
     int? publicSearchWindowSeconds = null,
-    Uri? auth = null)
+    Uri? auth = null, Uri? inventory = null)
     : WebApplicationFactory<Reservely.Gateway.Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("Gateway:InventoryBaseAddress", (inventory ?? upstreamBaseAddress).ToString());
         builder.UseSetting("Jwt:AuthBaseAddress", (auth ?? upstreamBaseAddress).ToString());
         builder.UseSetting("Jwt:Issuer", "https://issuer.test");
         builder.UseSetting("Jwt:Audience", "test");

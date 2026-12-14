@@ -24,6 +24,7 @@ public class Program
                 "self",
                 () => HealthCheckResult.Healthy(),
                 tags: ["live", "ready"])
+            .AddCheck<InventoryConnectionCheck>("inventory", tags: ["ready"], timeout: TimeSpan.FromSeconds(2))
             .AddCheck<SigningKeysHealthCheck>("signing-keys", tags: ["ready"])
             .AddCheck<DatabaseReadinessHealthCheck>(
                 "database",
@@ -32,8 +33,10 @@ public class Program
 
         builder.AddPresentation();
         builder.Services.AddApplication();
-        builder.Services.AddInfrastructure(builder.Configuration);
+        builder.Services.AddInfrastructure(builder.Configuration,
+            builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"));
 
+        if (!builder.Environment.IsEnvironment("Testing")) builder.Services.AddHostedService<BookingRecovery>();
         var app = builder.Build();
 
         if (!app.Environment.IsEnvironment("Testing"))
@@ -78,4 +81,15 @@ internal sealed class SigningKeysHealthCheck(PublicKeyCache keys) : IHealthCheck
         await keys.EnsureAsync(null, cancellationToken)
             ? HealthCheckResult.Healthy()
             : HealthCheckResult.Unhealthy("No usable Auth signing keys.");
+}
+
+internal sealed class InventoryConnectionCheck(IHttpClientFactory clients) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        using var client = clients.CreateClient("inventory");
+        using var response = await client.GetAsync("internal/inventory/holds/ready", cancellationToken);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent
+            ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
+    }
 }

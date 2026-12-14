@@ -82,7 +82,8 @@ export interface UpdateFlightInput {
 export interface ReservationInput {
   flightId: number;
   numberOfSeats: number;
-  flightClassType: number;
+  flightClassType: 0 | 1 | 2;
+  expectedPrice: number;
 }
 
 export interface UserInput {

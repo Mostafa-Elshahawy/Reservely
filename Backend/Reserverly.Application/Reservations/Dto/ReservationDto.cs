@@ -1,7 +1,8 @@
-using Reservely.Inventory.Domain.Entities;
 using Reservely.Reservation.Domain.Entities;
 
 namespace Reserverly.Application.Reservations.Dto;
+
+public enum FlightClassType { Economy, Business, FirstClass }
 
 public class ReservationDto
 {
