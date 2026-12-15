@@ -1,0 +1,55 @@
+"""Provision a private development broker or an isolated CI vhost."""
+import base64
+import json
+import os
+import sys
+from http.client import HTTPConnection, HTTPSConnection
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+
+endpoint = urlsplit(os.getenv("MESSAGING_TEST_MANAGEMENT", "http://rabbitmq:15672"))
+vhost = os.getenv("MESSAGING_TEST_VHOST", "/reservely")
+admin = os.environ["RABBITMQ_DEFAULT_USER"]
+password = os.environ["RABBITMQ_DEFAULT_PASS"]
+publishers = {owner.lower() + "_publisher": os.environ[owner + "_AMQP_PASSWORD"]
+              for owner in ("INVENTORY", "RESERVATION")}
+if (admin in publishers or admin == "guest" or not admin or not vhost or
+        len({password, *publishers.values()}) != 3 or
+        any(not value or value.startswith("replace") for value in [admin, password, *publishers.values()])):
+    sys.exit("Choose a provisioning identity and distinct, non-placeholder secrets.")
+if endpoint.scheme == "https":
+    client = HTTPSConnection
+elif endpoint.scheme == "http" and endpoint.hostname in {"rabbitmq", "127.0.0.1", "localhost"}:
+    client = HTTPConnection
+else:
+    sys.exit("Management requires HTTPS outside development and CI.")
+
+token = base64.b64encode(f"{admin}:{password}".encode()).decode()
+headers = {"Authorization": "Basic " + token, "Content-Type": "application/json"}
+
+
+def request(method, path, data):
+    # Never follow redirects or include broker response bodies in job logs.
+    connection = client(endpoint.hostname, endpoint.port, timeout=20)
+    try:
+        connection.request(method, "/api/" + path, json.dumps(data), headers)
+        response = connection.getresponse()
+        if response.status not in (200, 201, 204):
+            sys.exit(f"Provisioning failed on {path.split('/')[0]} (HTTP {response.status}).")
+    finally:
+        connection.close()
+
+
+manifest = json.loads(Path(__file__).with_name("definitions.json").read_text())
+manifest["vhosts"] = [{"name": vhost}]
+for section in ("exchanges", "queues", "bindings", "policies"):
+    for item in manifest[section]:
+        item["vhost"] = vhost
+
+request("POST", "definitions", manifest)
+permissions = "permissions/" + quote(vhost, safe="") + "/"
+request("PUT", permissions + quote(admin, safe=""), {"configure": ".*", "read": ".*", "write": ".*"})
+for user, secret in publishers.items():
+    request("PUT", "users/" + user, {"password": secret, "tags": ""})
+    request("PUT", permissions + user, {"configure": "^$", "read": "^$", "write": r"^reservely\.events$"})
+print("Provisioned the RabbitMQ vhost, topology and publisher grants.")
