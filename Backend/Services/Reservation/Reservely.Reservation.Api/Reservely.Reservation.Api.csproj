@@ -8,6 +8,7 @@
     <Compile Include="../../../BuildingBlocks/Security/*.cs" Link="Security/%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <ProjectReference Include="../../../BuildingBlocks/Reservely.Messaging/Reservely.Messaging.csproj" />
     <ProjectReference Include="../Reservely.Reservation.Infrastructure/Reservely.Reservation.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

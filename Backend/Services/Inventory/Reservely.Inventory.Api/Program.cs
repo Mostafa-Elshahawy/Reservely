@@ -1,3 +1,5 @@
+using Reservely.Messaging;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +33,17 @@ public class Program
             throw new InvalidOperationException("Invalid hold duration or scan interval.");
         services.AddSingleton(settings);
         services.AddScoped<HoldStore>();
+        // A hot flight must not consume the connection pool waiting on one SQL row.
+        // Each replica admits one creator per flight. SQL still arbitrates across replicas.
+        services.AddSingleton(_ => PartitionedRateLimiter.Create<int, int>(flightId =>
+            RateLimitPartition.GetConcurrencyLimiter(flightId, _ => new ConcurrencyLimiterOptions
+            {
+                PermitLimit = 1,
+                QueueLimit = 1024,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            })));
         services.AddHostedService<ExpiryWorker>();
+        services.AddOutboxDispatch<InventoryDbContext>(builder.Configuration, builder.Environment);
         services.AddProblemDetails();
         services.AddHealthChecks().AddCheck<InventoryReadiness>("inventory", timeout: TimeSpan.FromSeconds(5));
 

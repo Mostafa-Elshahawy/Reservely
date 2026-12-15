@@ -97,6 +97,9 @@ namespace Reservely.Inventory.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -204,6 +207,91 @@ namespace Reservely.Inventory.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_Hold_Quantity", "[SeatCount] > 0");
                         });
+                });
+
+            modelBuilder.Entity("Reservely.Messaging.InboxMessage", b =>
+                {
+                    b.Property<string>("ConsumerName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varbinary(32)");
+
+                    b.Property<DateTime>("ProcessedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("ConsumerName", "MessageId");
+
+                    b.ToTable("InventoryInboxMessages", "inventory");
+                });
+
+            modelBuilder.Entity("Reservely.Messaging.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AggregateId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("AggregateRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("AggregateType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("LeaseToken")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("LeaseUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("NextAttemptUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("Payload")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTime?>("PublishedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("MessageId");
+
+                    b.HasIndex("NextAttemptUtc", "MessageId")
+                        .HasFilter("[PublishedUtc] IS NULL");
+
+                    b.HasIndex("AggregateType", "AggregateId", "AggregateRevision", "EventType")
+                        .IsUnique();
+
+                    b.ToTable("InventoryOutboxMessages", "inventory");
                 });
 
             modelBuilder.Entity("Reservely.Inventory.Domain.Entities.Flight", b =>

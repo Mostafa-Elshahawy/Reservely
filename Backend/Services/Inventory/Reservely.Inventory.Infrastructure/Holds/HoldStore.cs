@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Reservely.Inventory.Domain.Entities;
+using Reservely.Inventory.Infrastructure.Messaging;
 using Reservely.Inventory.Infrastructure.Persistence;
 
 namespace Reservely.Inventory.Infrastructure.Holds;
@@ -101,7 +102,10 @@ public sealed partial class HoldStore(InventoryDbContext db, TimeProvider clock,
             hold.SnapshotJson = JsonSerializer.Serialize(FlightSnapshot.From(flight));
         }
         db.SeatHolds.Add(hold);
-        await db.SaveChangesAsync(ct);
+        if (hold.State == HoldState.Active)
+            await new FlightEventWriter(db).SaveAvailabilityAsync(hold, ct);
+        else
+            await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         db.Entry(hold).State = EntityState.Detached;
         return Result(hold, hold.State == HoldState.Active);

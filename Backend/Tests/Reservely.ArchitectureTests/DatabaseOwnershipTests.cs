@@ -131,7 +131,7 @@ public sealed class DatabaseOwnershipTests
         using var context = new ReservationDbContext(options);
         var entityTypes = context.Model.GetEntityTypes().ToArray();
 
-        Assert.Equal(2, entityTypes.Length);
+        Assert.Equal(4, entityTypes.Length);
         Assert.All(entityTypes, entity => Assert.Equal("reservation", entity.GetSchema()));
         Assert.Contains(entityTypes, entity => entity.ClrType == typeof(Reservely.Reservation.Domain.Entities.BookingOperation));
         var reservation = Assert.Single(entityTypes, entity => entity.ClrType == typeof(ReservationEntity));
@@ -227,7 +227,7 @@ public sealed class DatabaseOwnershipTests
         using var context = new InventoryDbContext(options);
         var entityTypes = context.Model.GetEntityTypes().ToArray();
 
-        Assert.Equal(4, entityTypes.Length);
+        Assert.Equal(6, entityTypes.Length);
         Assert.Contains(entityTypes, entity => entity.ClrType == typeof(SeatHold));
         Assert.All(entityTypes, entity => Assert.Equal("inventory", entity.GetSchema()));
         Assert.Contains(entityTypes, entity => entity.ClrType == typeof(Airport));
@@ -317,7 +317,8 @@ public sealed class DatabaseOwnershipTests
             .UseSqlServer("Server=unused;Database=ModelOnly;Integrated Security=true").Options);
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal("__EFMigrationsHistory", ReservationPersistence.MigrationsHistoryTable);
-        Assert.Equal("20261213151712_DurableBookings", db.Database.GetMigrations().Last());
+        Assert.Contains("20261213151712_DurableBookings", db.Database.GetMigrations());
+        Assert.EndsWith("_ReliableMessaging", db.Database.GetMigrations().Last());
         var operation = db.Model.FindEntityType(typeof(Reservely.Reservation.Domain.Entities.BookingOperation))!;
         var booking = db.Model.FindEntityType(typeof(ReservationEntity))!;
         Assert.True(operation.FindProperty("Version")!.IsConcurrencyToken);

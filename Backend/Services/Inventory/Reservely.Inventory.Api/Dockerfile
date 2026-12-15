@@ -2,7 +2,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Backend/Directory.Build.props Backend/
-COPY Backend/BuildingBlocks/Security/ Backend/BuildingBlocks/Security/
+COPY Backend/BuildingBlocks/ Backend/BuildingBlocks/
 COPY Backend/Services/Inventory/ Backend/Services/Inventory/
 RUN dotnet publish Backend/Services/Inventory/Reservely.Inventory.Api/Reservely.Inventory.Api.csproj \
     -c Release -o /app/publish /p:UseAppHost=false

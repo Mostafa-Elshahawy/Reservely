@@ -46,6 +46,7 @@ public sealed class FlightFixture : IAsyncLifetime
     }
 
     public HttpClient NewInventoryClient() => inventoryHost.CreateClient();
+    internal IServiceScope CreateScope() => inventoryHost.Services.CreateScope();
 
     public async Task<int> AvailableAsync()
     {

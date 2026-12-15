@@ -1,3 +1,4 @@
+using Reservely.Messaging;
 using System.Data.Common;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Mvc;
@@ -51,6 +52,7 @@ public class Program
         services.AddAuthorization();
         services.AddControllers().ConfigureApiBehaviorOptions(options =>
             options.InvalidModelStateResponseFactory = _ => new BadRequestObjectResult(new { code = "invalid" }));
+        services.AddOutboxDispatch<ReservationDbContext>(builder.Configuration, builder.Environment);
         services.AddProblemDetails();
         builder.Services
             .AddHealthChecks()

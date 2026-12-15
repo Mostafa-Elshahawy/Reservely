@@ -44,7 +44,14 @@ public sealed class RecoveryTests(ReservationFactory factory) : IClassFixture<Re
     [InlineData(2, "released", "", 409)]
     [InlineData(4, "confirmed", "", 201)]
     [InlineData(5, "rejected", "", 409)]
-    public async Task Stage4Recovery(int phase, string state, string fault, int expected)
+    public Task Stage4Recovery(int phase, string state, string fault, int expected) =>
+        AssertRecoveryAsync(phase, state, fault, expected);
+
+    [Fact]
+    public Task StaleLeaseCannotEmit() =>
+        AssertRecoveryAsync((int)BookingPhase.PendingConfirm, "confirmed", "late", 0);
+
+    private async Task AssertRecoveryAsync(int phase, string state, string fault, int expected)
     {
         await factory.ResetDatabaseAsync();
         var ct = TestContext.Current.CancellationToken;
@@ -104,8 +111,9 @@ public sealed class RecoveryTests(ReservationFactory factory) : IClassFixture<Re
         var saved = await store.Operations.AsNoTracking().SingleAsync(ct);
         Assert.Equal(expected, saved.Status);
         Assert.Equal(expected == 201 && phase < 4 ? 1 : 0, await store.Reservations.CountAsync(ct));
+        Assert.Equal(expected == 201 && phase < 4 ? 1 : 0, await store.OutboxMessages.CountAsync(ct));
         if (phase >= 4) Assert.Equal(0, calls);
         if (fault == "missing-hold") Assert.Equal(1, calls);
-        if (fault == "late") Assert.Equal(0, (int)saved.Phase);
+        if (fault == "late") Assert.Equal((BookingPhase)phase, saved.Phase);
     }
 }

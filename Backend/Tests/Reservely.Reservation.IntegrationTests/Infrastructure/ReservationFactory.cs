@@ -45,6 +45,13 @@ public sealed class ReservationFactory : WebApplicationFactory<Reservely.Reserva
 
     public HttpClient NewInventoryClient() => inventoryHost.CreateClient();
 
+    public async Task<int> AvailabilityEventCountAsync(CancellationToken ct)
+    {
+        await using var scope = inventoryHost.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        return await db.OutboxMessages.CountAsync(e => e.EventType == nameof(Reservely.Contracts.InventoryChangedV1), ct);
+    }
+
     public async Task<int> AvailableAsync()
     {
         using var scope = inventoryHost.Services.CreateScope();
@@ -82,6 +89,15 @@ public sealed class ReservationFactory : WebApplicationFactory<Reservely.Reserva
         _hostClient = CreateClient();
 
         await ResetDatabaseAsync();
+        if (_issuer != null)
+        {
+            // Ordinary end-to-end tests need both key caches. Cold-start tests supply their own issuer.
+            var ct = TestContext.Current.CancellationToken;
+            using var inventoryReady = await InventoryClient.GetAsync("/health/ready", ct);
+            inventoryReady.EnsureSuccessStatusCode();
+            using var reservationReady = await _hostClient.GetAsync("/health/ready", ct);
+            reservationReady.EnsureSuccessStatusCode();
+        }
     }
 
     public async Task ResetDatabaseAsync()

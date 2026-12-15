@@ -57,6 +57,8 @@ public sealed class StubUpstream : IAsyncDisposable
 
     public static async Task<StubUpstream> StartAsync(CancellationToken cancellationToken)
     {
+        // Generate the fixture key before clients start their bounded discovery requests.
+        var publicKey = Key.Rsa.ExportParameters(false);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             EnvironmentName = Environments.Development
@@ -77,9 +79,8 @@ public sealed class StubUpstream : IAsyncDisposable
         });
         application.MapGet("/.well-known/jwks.json", () =>
         {
-            var key = Key.Rsa.ExportParameters(false);
             return new { keys = new[] { new { kid = Key.KeyId, kty = "RSA", alg = "RS256", use = "sig",
-                n = Base64UrlEncoder.Encode(key.Modulus!), e = Base64UrlEncoder.Encode(key.Exponent!) } } };
+                n = Base64UrlEncoder.Encode(publicKey.Modulus!), e = Base64UrlEncoder.Encode(publicKey.Exponent!) } } };
         });
 
         application.MapGet("/health/ready", context =>

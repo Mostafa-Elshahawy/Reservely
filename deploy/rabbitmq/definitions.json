@@ -1,0 +1,71 @@
+{
+  "vhosts": [
+    {"name":"/reservely"}
+  ],
+  "exchanges": [
+    {"name":"reservely.events","vhost":"/reservely","type":"direct","durable":true,"auto_delete":false,"internal":false,"arguments":{}},
+    {"name":"reservely.dead","vhost":"/reservely","type":"direct","durable":true,"auto_delete":false,"internal":false,"arguments":{}}
+  ],
+  "queues": [
+    {"name":"search.flights.v1","vhost":"/reservely","durable":true,"auto_delete":false,"arguments":{"x-queue-type":"quorum"}},
+    {"name":"notification.reservations.v1","vhost":"/reservely","durable":true,"auto_delete":false,"arguments":{"x-queue-type":"quorum"}},
+    {"name":"search.flights.v1.dead","vhost":"/reservely","durable":true,"auto_delete":false,"arguments":{"x-queue-type":"quorum","x-delivery-limit":-1}},
+    {"name":"notification.reservations.v1.dead","vhost":"/reservely","durable":true,"auto_delete":false,"arguments":{"x-queue-type":"quorum","x-delivery-limit":-1}}
+  ],
+  "bindings": [
+    {"source":"reservely.events","vhost":"/reservely","destination":"search.flights.v1","destination_type":"queue","routing_key":"inventory.flight.published.v1","arguments":{}},
+    {"source":"reservely.events","vhost":"/reservely","destination":"search.flights.v1","destination_type":"queue","routing_key":"inventory.flight.updated.v1","arguments":{}},
+    {"source":"reservely.events","vhost":"/reservely","destination":"search.flights.v1","destination_type":"queue","routing_key":"inventory.flight.status-changed.v1","arguments":{}},
+    {"source":"reservely.events","vhost":"/reservely","destination":"search.flights.v1","destination_type":"queue","routing_key":"inventory.seats.changed.v1","arguments":{}},
+    {"source":"reservely.events","vhost":"/reservely","destination":"notification.reservations.v1","destination_type":"queue","routing_key":"reservation.booking.confirmed.v1","arguments":{}},
+    {"source":"reservely.events","vhost":"/reservely","destination":"notification.reservations.v1","destination_type":"queue","routing_key":"reservation.booking.cancelled.v1","arguments":{}},
+    {"source":"reservely.dead","vhost":"/reservely","destination":"search.flights.v1.dead","destination_type":"queue","routing_key":"search.flights.v1","arguments":{}},
+    {"source":"reservely.dead","vhost":"/reservely","destination":"notification.reservations.v1.dead","destination_type":"queue","routing_key":"notification.reservations.v1","arguments":{}}
+  ],
+  "policies": [
+    {
+      "name": "search.flights.v1",
+      "vhost": "/reservely",
+      "pattern": "^search\\.flights\\.v1$",
+      "apply-to": "quorum_queues",
+      "priority": 10,
+      "definition": {
+        "max-length": 100000,
+        "max-length-bytes": 536870912,
+        "overflow": "reject-publish",
+        "delivery-limit": 10,
+        "dead-letter-exchange": "reservely.dead",
+        "dead-letter-routing-key": "search.flights.v1",
+        "dead-letter-strategy": "at-least-once"
+      }
+    },
+    {
+      "name": "notification.reservations.v1",
+      "vhost": "/reservely",
+      "pattern": "^notification\\.reservations\\.v1$",
+      "apply-to": "quorum_queues",
+      "priority": 10,
+      "definition": {
+        "max-length": 100000,
+        "max-length-bytes": 536870912,
+        "overflow": "reject-publish",
+        "delivery-limit": 10,
+        "dead-letter-exchange": "reservely.dead",
+        "dead-letter-routing-key": "notification.reservations.v1",
+        "dead-letter-strategy": "at-least-once"
+      }
+    },
+    {
+      "name": "dead-capacity",
+      "vhost": "/reservely",
+      "pattern": "^(search\\.flights\\.v1|notification\\.reservations\\.v1)\\.dead$",
+      "apply-to": "quorum_queues",
+      "priority": 10,
+      "definition": {
+        "max-length": 100000,
+        "max-length-bytes": 536870912,
+        "overflow": "reject-publish"
+      }
+    }
+  ]
+}

@@ -6,3 +6,12 @@ description = "Generated build, dependency, test-result, and local agent artifac
 paths = [
   '''(^|/)(bin|obj|node_modules|\.next|TestResults|\.superpowers)(/|$)''',
 ]
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Public Notification routing key in RabbitMQ definitions"
+condition = "AND"
+paths = ['''^deploy/rabbitmq/definitions\.json$''']
+regexes = ['''^notification\.reservations\.v1$''']

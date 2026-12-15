@@ -12,6 +12,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../BuildingBlocks/Reservely.Messaging/Reservely.Messaging.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Reservely.Contracts/Reservely.Contracts.csproj" />
     <ProjectReference Include="..\Reservely.Inventory.Domain\Reservely.Inventory.Domain.csproj" />
   </ItemGroup>
 </Project>
