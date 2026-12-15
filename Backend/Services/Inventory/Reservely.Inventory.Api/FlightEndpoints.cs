@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Reservely.Inventory.Domain.Entities;
+using Reservely.Inventory.Infrastructure.Messaging;
 using Reservely.Inventory.Infrastructure.Persistence;
 
 namespace Reservely.Inventory.Api;
@@ -26,8 +27,7 @@ internal static class FlightEndpoints
         flights.MapDelete("/delete/{id:int}", Delete).RequireAuthorization("InventoryWrite");
     }
 
-    internal static IQueryable<Flight> Read(InventoryDbContext db) => db.Flights.AsNoTracking()
-        .Where(f => !f.IsDeleted).Include(f => f.DepartureAirport).Include(f => f.ArrivalAirport).Include(f => f.FlightClasses);
+    private static IQueryable<Flight> Read(InventoryDbContext db) => new FlightProjection(db).Read();
 
     internal static object Document(Flight f) => new
     {
@@ -91,17 +91,26 @@ internal static class FlightEndpoints
             c.Price is >= 0 and <= 9999999999999999.99m && decimal.Round(c.Price, 2) == c.Price) &&
         cabins.DistinctBy(c => c.ClassType).Count() == cabins.Count;
 
-    private static bool Apply(Flight f, FlightInput input)
+    private static bool Apply(Flight f, FlightInput input, out FlightChange changes)
     {
+        changes = f.Status != input.Status ? FlightChange.Status : FlightChange.None;
+        if (f.DepartureTime != input.DepartureTime || f.ArrivalTime != input.ArrivalTime ||
+            f.ArrivalLounge != input.ArrivalLounge || f.DepartureLounge != input.DepartureLounge)
+            changes |= FlightChange.Edited;
         foreach (var current in f.FlightClasses.ToArray())
         {
             if (input.FlightClasses!.Any(c => c.ClassType == current.ClassType)) continue;
             if (current.AvailableSeats != current.TotalSeats) return false;
+            changes |= FlightChange.Edited | FlightChange.Availability;
             f.FlightClasses.Remove(current);
         }
         foreach (var cabin in input.FlightClasses!)
         {
             var row = f.FlightClasses.SingleOrDefault(c => c.ClassType == cabin.ClassType);
+            if (row == null || row.TotalSeats != cabin.TotalSeats)
+                changes |= FlightChange.Edited | FlightChange.Availability;
+            else if (row.Price != cabin.Price)
+                changes |= FlightChange.Edited;
             if (row == null)
             {
                 row = new FlightClass { ClassType = cabin.ClassType };
@@ -128,9 +137,11 @@ internal static class FlightEndpoints
             return Results.BadRequest();
         var f = new Flight { Airline = input.Airline, FlightNumber = input.FlightNumber,
             DepartureAirportId = input.DepartureAirportId, ArrivalAirportId = input.ArrivalAirportId };
-        Apply(f, input);
+        Apply(f, input, out _);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         db.Flights.Add(f);
-        await db.SaveChangesAsync(ct);
+        await new FlightEventWriter(db).SaveFlightAsync(f, FlightChange.Published, ct);
+        await tx.CommitAsync(ct);
         return Results.Created($"/api/flight/get/{f.Id}", (object?)null);
     }
 
@@ -150,9 +161,10 @@ internal static class FlightEndpoints
             f.ArrivalLounge != input.ArrivalLounge || f.DepartureLounge != input.DepartureLounge) &&
             await db.SeatHolds.AnyAsync(h => h.FlightId == id && h.State == HoldState.Active, ct))
             return Results.Conflict(new { code = "active_holds" });
-        if (!Apply(f, input)) return Results.Conflict(new { code = "allocated_capacity" });
+        if (!Apply(f, input, out var changes)) return Results.Conflict(new { code = "allocated_capacity" });
+        if (changes == FlightChange.None) return Results.NoContent();
         f.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await new FlightEventWriter(db).SaveFlightAsync(f, changes, ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
@@ -166,7 +178,7 @@ internal static class FlightEndpoints
         if (await db.SeatHolds.AnyAsync(h => h.FlightId == id && h.State == HoldState.Active, ct))
             return Results.Conflict(new { code = "active_holds" });
         f.IsDeleted = true;
-        await db.SaveChangesAsync(ct);
+        await new FlightEventWriter(db).SaveFlightAsync(f, FlightChange.Edited, ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }

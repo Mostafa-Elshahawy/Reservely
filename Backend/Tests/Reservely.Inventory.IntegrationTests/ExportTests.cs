@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Reservely.Inventory.Domain.Entities;
 using Reservely.Inventory.Infrastructure.Persistence;
@@ -39,5 +40,22 @@ public sealed class ExportTests
         var last = await client.GetFromJsonAsync<Page>(path + "?pageSize=500&cursor=" + first.NextCursor, ct);
         Assert.Equal(5, Assert.Single(last!.Items).Id);
         Assert.Null(last.NextCursor);
+
+        var deleted = Sample(7);
+        deleted.IsDeleted = true;
+        db.Add(deleted);
+        await db.SaveChangesAsync(ct);
+        var rebuild = await client.GetFromJsonAsync<JsonElement>(path + "?includeDeleted=true&pageSize=4", ct);
+        var items = rebuild.GetProperty("items");
+        Assert.Equal(0, items[0].GetProperty("revision").GetInt64());
+        Assert.False(items[0].GetProperty("isDeleted").GetBoolean());
+        Assert.Equal(2, items[1].GetProperty("id").GetInt32());
+        var cursor = rebuild.GetProperty("nextCursor").GetString();
+        var tail = await client.GetFromJsonAsync<JsonElement>(path + "?includeDeleted=true&cursor=" + cursor, ct);
+        var tombstone = tail.GetProperty("items")[1];
+        Assert.Equal(7, tombstone.GetProperty("id").GetInt32());
+        Assert.True(tombstone.GetProperty("isDeleted").GetBoolean());
+        Assert.Equal(0, tombstone.GetProperty("revision").GetInt64());
+        Assert.Equal(3, tombstone.EnumerateObject().Count());
     }
 }

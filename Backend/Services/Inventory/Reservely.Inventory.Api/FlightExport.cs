@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Reservely.Inventory.Infrastructure.Messaging;
 using Reservely.Inventory.Infrastructure.Persistence;
 
 namespace Reservely.Inventory.Api;
@@ -8,10 +9,10 @@ namespace Reservely.Inventory.Api;
 internal static class FlightExport
 {
     public static async Task<IResult> Export(InventoryDbContext db, CancellationToken ct,
-        string? cursor = null, int pageSize = 100)
+        string? cursor = null, int pageSize = 100, bool includeDeleted = false)
     {
         if (pageSize is < 1 or > 500) return Results.BadRequest();
-        var flights = FlightEndpoints.Read(db);
+        var flights = new FlightProjection(db).Read(includeDeleted);
         int last = 0, upper;
         if (cursor == null)
             upper = await flights.MaxAsync(f => (int?)f.Id, ct) ?? 0;
@@ -37,6 +38,6 @@ internal static class FlightExport
             BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(4), upper);
             nextCursor = WebEncoders.Base64UrlEncode(bytes);
         }
-        return Results.Ok(new { items = rows.Take(pageSize).Select(FlightEndpoints.Document), nextCursor });
+        return Results.Ok(new { items = rows.Take(pageSize).Select(f => (object)FlightProjection.Document(f)), nextCursor });
     }
 }

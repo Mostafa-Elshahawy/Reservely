@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Reservely.Inventory.Domain.Entities;
+using Reservely.Inventory.Infrastructure.Messaging;
 
 namespace Reservely.Inventory.Infrastructure.Holds;
 
@@ -48,6 +49,7 @@ public sealed partial class HoldStore
                 var restored = await db.FlightClasses.Where(c => c.FlightId == hold.FlightId && c.ClassType == hold.Cabin)
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.AvailableSeats, c => c.AvailableSeats + hold.SeatCount), ct);
                 if (restored != 1) throw new InvalidOperationException("Missing cabin for allocated hold.");
+                await new FlightEventWriter(db).SaveAvailabilityAsync(hold, ct);
             }
         }
         await tx.CommitAsync(ct);

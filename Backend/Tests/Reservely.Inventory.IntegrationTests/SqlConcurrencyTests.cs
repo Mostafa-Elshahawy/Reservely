@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Reservely.Contracts;
 using Reservely.Inventory.Domain.Entities;
 using Reservely.Inventory.Infrastructure.Holds;
 using Reservely.Inventory.Infrastructure.Persistence;
@@ -150,6 +151,22 @@ public sealed class SqlConcurrencyTests
             var allocated = await db.SeatHolds.Where(h => h.FlightId == flight.Id &&
                 (h.State == HoldState.Active || h.State == HoldState.Confirmed)).SumAsync(h => h.SeatCount, ct);
             Assert.Equal(102, allocated + (await seats.SingleAsync(ct)).AvailableSeats);
+
+            // 100 allocations, one cancellation, one replacement and its expiry, then
+            // the capacity edit and possibly one successful multi-seat allocation.
+            int finalRevision = decisions.Any(d => d.State == "active") ? 105 : 104;
+            var events = await db.OutboxMessages.AsNoTracking().Where(m => m.AggregateId == flight.Id)
+                .OrderBy(m => m.AggregateRevision).ToArrayAsync(ct);
+            var counts = events.Where(m => m.EventType == "InventoryChangedV1").ToArray();
+            Assert.Equal(Enumerable.Range(1, finalRevision).Select(n => (long)n), counts.Select(m => m.AggregateRevision));
+            var editEvent = Assert.Single(events, m => m.EventType == "FlightUpdatedV1");
+            Assert.Equal(104L, editEvent.AggregateRevision);
+            Assert.Equal(finalRevision, await db.Flights.Where(f => f.Id == flight.Id).Select(f => f.Revision).SingleAsync(ct));
+            var available = counts.Select(m => EventCodec.Decode(m.Payload).Data.GetProperty("flightClasses")[0]
+                .GetProperty("availableSeats").GetInt32()).ToArray();
+            Assert.Equal(Enumerable.Range(0, 100).Reverse(), available.Take(100));
+            Assert.Equal([1, 0, 1, 3], available[100..104]);
+            Assert.Equal(102 - allocated, available[^1]);
         }
     }
 
