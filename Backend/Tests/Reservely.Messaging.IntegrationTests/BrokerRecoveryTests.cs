@@ -148,8 +148,8 @@ public sealed class BrokerRecoveryTests
             Assert.Null(await channel.BasicGetAsync(Dead, false, broker.Ct));
         }
         finally { await channel.QueueBindAsync(Dead, DeadExchange, Source, cancellationToken: broker.Ct); }
-        // The broker can take over 90 seconds to rediscover a restored dead-letter route.
-        await broker.ReadAsync(channel, Dead, broker.Item, maxWait: TimeSpan.FromMinutes(3));
+        // CI observed route rediscovery at 180s. Leave 30s for forwarding and polling.
+        await broker.ReadAsync(channel, Dead, broker.Item, maxWait: TimeSpan.FromSeconds(210));
     }
 
     [Fact(Skip = Skip, SkipUnless = nameof(Enabled))]
