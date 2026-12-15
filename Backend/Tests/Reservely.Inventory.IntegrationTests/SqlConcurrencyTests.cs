@@ -2,6 +2,9 @@ using System.Net;
 using Reservely.Gateway.IntegrationTests.Infrastructure;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +21,19 @@ namespace Reservely.Inventory.IntegrationTests;
 
 public sealed class SqlConcurrencyTests
 {
+    // Keep secrets and request data out of CI reports while identifying server-side failures.
+    private sealed class FailureDiagnostics : IExceptionHandler
+    {
+        public ValueTask<bool> TryHandleAsync(HttpContext context, Exception error, CancellationToken ct)
+        {
+            var cause = error.GetBaseException();
+            context.Response.Headers["X-Test-Failure"] = cause is SqlException sql
+                ? $"SqlException {sql.Number}"
+                : $"{cause.GetType().Name} at {cause.TargetSite?.DeclaringType?.Name}.{cause.TargetSite?.Name}";
+            return ValueTask.FromResult(false);
+        }
+    }
+
     public static bool Enabled => Environment.GetEnvironmentVariable("INVENTORY_TEST_SQL") != null;
 
     [Fact]
@@ -44,6 +60,7 @@ public sealed class SqlConcurrencyTests
             builder.UseSetting("Jwt:Issuer", "https://issuer.test");
             builder.UseSetting("Jwt:Audience", "test");
             builder.UseSetting("Logging:LogLevel:Default", "Warning");
+            builder.ConfigureServices(services => services.AddExceptionHandler<FailureDiagnostics>());
         });
         await using var first = Replica();
         await using var second = Replica();
@@ -80,6 +97,8 @@ public sealed class SqlConcurrencyTests
                 var client = i % 2 == 0 ? a : b;
                 var command = new CreateHold(Guid.NewGuid(), flight.Id, "economy", 1, 100, DateTime.UtcNow.AddMinutes(5));
                 using var response = await client.PostAsJsonAsync(path, command, ct);
+                if (response.Headers.TryGetValues("X-Test-Failure", out var failure))
+                    Assert.Fail($"Hold creation failed with {response.StatusCode}: {failure.Single()}");
                 var result = await response.Content.ReadFromJsonAsync<HoldResult>(ct);
                 if (response.StatusCode == HttpStatusCode.Conflict)
                 {

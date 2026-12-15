@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Threading.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Reservely.Inventory.Domain.Entities;
 using Reservely.Inventory.Infrastructure.Holds;
@@ -10,6 +11,66 @@ namespace Reservely.Inventory.IntegrationTests;
 
 public sealed class CommandTests
 {
+    [Fact]
+    public async Task FullFlightQueueReturnsUnavailableWithoutWritingAHold()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new InventoryFactory();
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Inventory-Key", factory.ReservationKey);
+        var limiter = factory.Services.GetRequiredService<PartitionedRateLimiter<int>>();
+        using var occupied = limiter.AttemptAcquire(1);
+        using var queued = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var pending = Enumerable.Range(0, 1024)
+            .Select(_ => limiter.AcquireAsync(1, cancellationToken: queued.Token).AsTask()).ToArray();
+        try
+        {
+            Assert.Equal(1024, limiter.GetStatistics(1)!.CurrentQueuedCount);
+            var command = new CreateHold(Guid.NewGuid(), 1, "economy", 1, 15, DateTime.UtcNow.AddMinutes(5));
+            using var response = await client.PostAsJsonAsync("/internal/inventory/holds", command, ct);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            using var scope = factory.Services.CreateScope();
+            Assert.Empty(scope.ServiceProvider.GetRequiredService<InventoryDbContext>().SeatHolds);
+        }
+        finally
+        {
+            await queued.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll(pending));
+        }
+    }
+
+    [Fact]
+    public async Task BusyFlightQueuesBeforeSqlAndDoesNotBlockOtherFlights()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new InventoryFactory();
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Inventory-Key", factory.ReservationKey);
+        var limiter = factory.Services.GetRequiredService<PartitionedRateLimiter<int>>();
+        const string path = "/internal/inventory/holds";
+        var command = new CreateHold(Guid.NewGuid(), 1, "economy", 1, 15, DateTime.UtcNow.AddMinutes(5));
+        Task<HttpResponseMessage> waiting;
+        using (var occupied = limiter.AttemptAcquire(1))
+        {
+            Assert.True(occupied.IsAcquired);
+            waiting = client.PostAsJsonAsync(path, command, ct);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            while (limiter.GetStatistics(1)!.CurrentQueuedCount == 0 && !waiting.IsCompleted)
+                await Task.Delay(10, deadline.Token);
+            Assert.False(waiting.IsCompleted);
+            var other = command with { FlightId = 2, ReservationId = Guid.NewGuid() };
+            using var independent = await client.PostAsJsonAsync(path, other, deadline.Token);
+            Assert.Equal(HttpStatusCode.NotFound, independent.StatusCode);
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+            Assert.Null(await db.SeatHolds.FindAsync([command.ReservationId], ct));
+        }
+        using var response = await waiting;
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(1, limiter.GetStatistics(1)!.CurrentAvailablePermits);
+    }
+
     [Fact]
     public async Task InternalCommandsRequireReservationKeyAndExplicitRelease()
     {
