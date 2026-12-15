@@ -1,3 +1,4 @@
+using Reservely.Messaging;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,7 @@ public class Program
         services.AddSingleton(settings);
         services.AddScoped<HoldStore>();
         services.AddHostedService<ExpiryWorker>();
+        services.AddOutboxDispatch<InventoryDbContext>(builder.Configuration, builder.Environment);
         services.AddProblemDetails();
         services.AddHealthChecks().AddCheck<InventoryReadiness>("inventory", timeout: TimeSpan.FromSeconds(5));
 

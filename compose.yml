@@ -1,6 +1,37 @@
 name: reservely
 
 services:
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./deploy/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/30-reservely.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  provision-rabbitmq:
+    image: python:3.13-alpine
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      INVENTORY_AMQP_PASSWORD: ${INVENTORY_AMQP_PASSWORD:?Set INVENTORY_AMQP_PASSWORD}
+      RESERVATION_AMQP_PASSWORD: ${RESERVATION_AMQP_PASSWORD:?Set RESERVATION_AMQP_PASSWORD}
+    volumes:
+      - ./deploy/rabbitmq:/scripts:ro
+    command: ["python", "/scripts/provision.py"]
+    restart: "on-failure:5"
+
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
@@ -78,6 +109,9 @@ services:
       ConnectionStrings__Inventory: >-
         Server=sqlserver,1433;Database=ReservelyDB;User Id=reservely_inventory;
         Password=${INVENTORY_DB_PASSWORD};Encrypt=True;TrustServerCertificate=True
+      ASPNETCORE_ENVIRONMENT: Development
+      Messaging__DispatchEnabled: ${INVENTORY_DISPATCH_ENABLED:-false}
+      Messaging__Uri: amqp://inventory_publisher:${INVENTORY_AMQP_PASSWORD}@rabbitmq/%2Freservely
       Internal__ReservationKey: ${INVENTORY_RESERVATION_KEY:?Set INVENTORY_RESERVATION_KEY}
       Internal__ExportKey: ${INVENTORY_EXPORT_KEY:?Set INVENTORY_EXPORT_KEY}
       Jwt__AuthBaseAddress: http://auth:8080
@@ -98,6 +132,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
       Inventory__BaseAddress: http://inventory:8080
+      Messaging__DispatchEnabled: ${RESERVATION_DISPATCH_ENABLED:-false}
+      Messaging__Uri: amqp://reservation_publisher:${RESERVATION_AMQP_PASSWORD}@rabbitmq/%2Freservely
       Inventory__ReservationKey: ${INVENTORY_RESERVATION_KEY:?Set INVENTORY_RESERVATION_KEY}
       ConnectionStrings__ReservelyDB: >-
         Server=sqlserver,1433;Database=ReservelyDB;User Id=reservely_backend;
@@ -154,3 +190,4 @@ services:
 
 volumes:
   sql_data:
+  rabbitmq_data:

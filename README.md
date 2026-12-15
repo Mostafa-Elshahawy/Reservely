@@ -6,9 +6,25 @@ A flight reservation system for online booking and managing flight and reservati
 
 - .NET 10
 - YARP
+- RabbitMQ
 - Next.js  
 - SQL Server  
 - Docker  
+
+## Reliable events
+
+Inventory and Reservation record events in their own SQL schemas in the same transaction as each business change. Private HTTP still handles synchronous booking commands. See [RabbitMQ setup and recovery](deploy/rabbitmq/README.md) before enabling dispatch.
+
+**Stage 6 upgrade.** Back up the database, pause old writers and apply the two additive ReliableMessaging migrations. Existing flights start at revision zero. Existing completed reservations do not produce historical events. Deploy both owners with capture enabled and dispatch disabled. Replace the new broker settings in the ignored environment file before starting the development stack. Verify the private queues, grants and capacity before enabling each publisher. There are no live Search or Notification subscribers yet. Pending events and inbox history require storage monitoring.
+
+| Producer | Facts | Durable destination |
+|---|---|---|
+| Inventory | FlightPublishedV1, FlightUpdatedV1, FlightStatusChangedV1, InventoryChangedV1 | `search.flights.v1` |
+| Reservation | ReservationConfirmedV1, ReservationCancelledV1 | `notification.reservations.v1` |
+
+Delivery is at least once. Retries preserve the original bytes and message ID. Consumers commit their SQL effect and inbox key together before acknowledgement. A private flight export with `includeDeleted=true` includes revisioned tombstones for future index rebuilds. The public API stays unchanged.
+
+Local tests use controlled transports and SQLite. The Messaging CI job uses isolated SQL Server and RabbitMQ instances to verify outage recovery, duplicate deliveries, lease takeover, routing failures, backpressure, dead letters and manual redrive.
 
 ## Features
 

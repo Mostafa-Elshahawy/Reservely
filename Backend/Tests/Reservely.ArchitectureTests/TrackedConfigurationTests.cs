@@ -120,7 +120,7 @@ public sealed class TrackedConfigurationTests
             "find TestResults -type f -name '*.trx'",
             workflow,
             StringComparison.Ordinal);
-        Assert.Contains("test \"$report_count\" -eq 5", workflow, StringComparison.Ordinal);
+        Assert.Contains("test \"$report_count\" -eq 6", workflow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -220,5 +220,24 @@ public sealed class TrackedConfigurationTests
             .ToArray();
 
         return string.Join(Environment.NewLine, block);
+    }
+
+    [Fact]
+    public void MessagingIsPrivateAndBrokerTestsAreRequired()
+    {
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot, "compose.yml"));
+        var workflow = File.ReadAllText(Path.Combine(RepositoryRoot, ".github", "workflows", "ci.yml"));
+        Assert.DoesNotContain("ports:", GetServiceBlock(compose, "rabbitmq"));
+        foreach (var service in new[] { "reservation", "inventory" })
+        {
+            var host = GetServiceBlock(compose, service);
+            Assert.Contains("Messaging__DispatchEnabled:", host);
+            Assert.DoesNotContain("RABBITMQ_DEFAULT_PASS", host);
+            Assert.DoesNotContain("rabbitmq:", host.Split("depends_on:").Last());
+        }
+        Assert.Contains("verify-topology.ps1", workflow);
+        Assert.Contains("MESSAGING_CI:", workflow);
+        Assert.Contains("BrokerRecoveryTests.OutageDrainsAfterRestart", workflow);
+        Assert.Contains("SqlInboxRaceTests.DuplicateInboxRace", workflow);
     }
 }
