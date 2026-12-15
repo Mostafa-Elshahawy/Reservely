@@ -1,3 +1,4 @@
+using Reservely.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Reservely.Reservation.Domain.Entities;
 using ReservationEntity = Reservely.Reservation.Domain.Entities.Reservation;
@@ -10,9 +11,13 @@ public sealed class ReservationDbContext(DbContextOptions<ReservationDbContext> 
     public DbSet<BookingOperation> Operations => Set<BookingOperation>();
     public DbSet<ReservationEntity> Reservations => Set<ReservationEntity>();
 
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(ReservationPersistence.Schema);
+        modelBuilder.AddJournals("Reservation", ReservationPersistence.Schema);
         var reservation = modelBuilder.Entity<ReservationEntity>();
         reservation.ToTable("Reservations", ReservationPersistence.Schema);
         reservation.Property(item => item.UserId).HasMaxLength(450);

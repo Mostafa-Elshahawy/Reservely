@@ -1,3 +1,4 @@
+using Reservely.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Reservely.Inventory.Domain.Entities;
 
@@ -22,9 +23,13 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                 """, ct);
     }
 
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(InventoryPersistence.Schema);
+        modelBuilder.AddJournals("Inventory", InventoryPersistence.Schema);
 
         modelBuilder.Entity<SeatHold>(entity =>
         {

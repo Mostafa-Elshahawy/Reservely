@@ -2,6 +2,7 @@ namespace Reservely.Inventory.Domain.Entities;
 
 public class Flight
 {
+    public long Revision { get; set; }
     public bool IsDeleted { get; set; }
     public int Id { get; set; }
     public string Airline { get; set; } = default!;
