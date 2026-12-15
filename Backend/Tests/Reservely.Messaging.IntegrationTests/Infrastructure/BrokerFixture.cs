@@ -152,10 +152,11 @@ internal sealed class BrokerFixture : IAsyncDisposable
     public async Task PublishAsync(OutboxMessage item) =>
         Assert.Equal(PublishOutcome.Confirmed, await Publisher.PublishAsync(ClaimFor(item), Ct));
 
-    public async Task<BasicGetResult> ReadAsync(IChannel channel, string queue, OutboxMessage expected, bool ack = true)
+    public async Task<BasicGetResult> ReadAsync(IChannel channel, string queue, OutboxMessage expected,
+        bool ack = true, TimeSpan? maxWait = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(90));
+        timeout.CancelAfter(maxWait ?? TimeSpan.FromSeconds(90));
         BasicGetResult? copy;
         while ((copy = await channel.BasicGetAsync(queue, autoAck: false, timeout.Token)) == null)
             await Task.Delay(100, timeout.Token);
