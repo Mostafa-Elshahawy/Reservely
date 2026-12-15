@@ -10,6 +10,7 @@ public sealed class TransitionTests : HoldFixture
     {
         var h = await Store.CreateAsync(Request, Ct);
         var id = h.HoldId!.Value;
+        Assert.Equal("not_found", (await Store.TransitionAsync(Guid.NewGuid(), h.ReservationId, "confirm", Ct)).Code);
         Assert.Equal("not_found", (await Store.TransitionAsync(id, Guid.NewGuid(), "confirm", Ct)).Code);
         Assert.Equal("not_confirmed", (await Store.TransitionAsync(id, h.ReservationId, "cancellation", Ct)).Code);
         for (int i = 0; i < 2; i++)

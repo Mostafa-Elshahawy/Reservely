@@ -6,13 +6,17 @@ namespace Reservely.Inventory.Infrastructure.Holds;
 
 public sealed partial class HoldStore
 {
-    public async Task<HoldResult> TransitionAsync(Guid holdId, Guid reservationId, string action, CancellationToken ct)
+    public Task<HoldResult> TransitionAsync(Guid holdId, Guid reservationId, string action, CancellationToken ct) =>
+        ApplyTransitionAsync(holdId, reservationId, action, ct);
+
+    private async Task<HoldResult> ApplyTransitionAsync(Guid? holdId, Guid reservationId, string action, CancellationToken ct)
     {
         if (action is not ("confirm" or "abandonment" or "cancellation" or "expire"))
             return new("rejected", "invalid");
 
         var query = db.SeatHolds.AsNoTracking().Where(h => h.ReservationId == reservationId &&
-            h.HoldId == holdId && h.State != HoldState.Rejected);
+            h.State != HoldState.Rejected);
+        if (holdId is Guid id) query = query.Where(h => h.HoldId == id);
         var flightId = await query.Select(h => (int?)h.FlightId).SingleOrDefaultAsync(ct);
         if (flightId == null) return new("rejected", "not_found");
 
@@ -60,12 +64,13 @@ public sealed partial class HoldStore
     public async Task<int> ExpireAsync(CancellationToken ct)
     {
         var now = await NowAsync(ct);
-        // Candidates are advisory. The transaction claims and restores one hold at a time.
+        // Keep the scan covered by (State, ExpiresAtUtc, ReservationId). Looking up HoldId
+        // while scanning that index can deadlock with a concurrent state change.
         var due = await db.SeatHolds.Where(h => h.State == HoldState.Active && h.ExpiresAtUtc <= now)
             .OrderBy(h => h.ExpiresAtUtc).ThenBy(h => h.ReservationId)
-            .Select(h => new { h.HoldId, h.ReservationId }).Take(100).ToListAsync(ct);
-        foreach (var candidate in due)
-            await TransitionAsync(candidate.HoldId, candidate.ReservationId, "expire", ct);
+            .Select(h => h.ReservationId).Take(100).ToListAsync(ct);
+        foreach (var reservationId in due)
+            await ApplyTransitionAsync(null, reservationId, "expire", ct);
         return due.Count;
     }
 }
