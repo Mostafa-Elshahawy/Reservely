@@ -28,7 +28,11 @@ public sealed class ProjectReferenceTests
         var references = ReadProjectReferences(Path.Combine(host, $"Reservely.{owner}.Api.csproj"));
         Assert.NotEmpty(references);
         Assert.All(references, reference =>
-            Assert.True(IsWithin(Path.GetFullPath(Path.Combine(host, reference)), root), reference));
+        {
+            var path = Path.GetFullPath(Path.Combine(host, reference));
+            Assert.True(IsWithin(path, root) ||
+                (owner is "Inventory" or "Reservation" && path == Block("Messaging")), reference);
+        });
     }
 
     [Fact]
@@ -101,7 +105,9 @@ public sealed class ProjectReferenceTests
                     reference)))
                 .ToArray();
 
-            Assert.Equal([expectedDomainProject], references);
+            string[] expected = ownerName is "Inventory" or "Reservation"
+                ? [expectedDomainProject, Block("Contracts"), Block("Messaging")] : [expectedDomainProject];
+            Assert.Equal(expected.Order(), references.Order());
         }
     }
 
@@ -116,6 +122,22 @@ public sealed class ProjectReferenceTests
             """);
 
         Assert.Equal(["../Domain/Domain.csproj", "../Other/Other.csproj"], ReadProjectReferences(project));
+    }
+
+    private static string Block(string name) => Path.Combine(RepositoryPaths.Backend,
+        "BuildingBlocks", $"Reservely.{name}", $"Reservely.{name}.csproj");
+
+    [Fact]
+    public void SharedLibrariesAndDomainsDoNotDependOnServices()
+    {
+        var contracts = XDocument.Load(Block("Contracts"));
+        Assert.Empty(ReadProjectReferences(contracts));
+        Assert.Empty(contracts.Descendants("PackageReference"));
+        Assert.Equal(Block("Contracts"), Path.GetFullPath(Path.Combine(
+            Path.GetDirectoryName(Block("Messaging"))!, Assert.Single(ReadProjectReferences(Block("Messaging"))))));
+        foreach (var domain in Directory.EnumerateFiles(Path.Combine(RepositoryPaths.Backend, "Services"),
+                     "*.Domain.csproj", SearchOption.AllDirectories))
+            Assert.Empty(ReadProjectReferences(domain));
     }
 
     private static string[] ReadProjectReferences(string projectPath) =>
