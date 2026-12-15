@@ -36,7 +36,10 @@ public sealed class BookingTransactionTests(ReservationFactory factory) : IClass
         using var first = await client.PostAsJsonAsync(path, body, ct);
         Assert.Equal(lost == "/release" ? HttpStatusCode.Created : HttpStatusCode.Accepted, first.StatusCode);
         if (first.StatusCode == HttpStatusCode.Accepted)
+        {
             Assert.Equal(TimeSpan.FromSeconds(2), first.Headers.RetryAfter?.Delta);
+            Assert.Empty(await EventTypesAsync(ct));
+        }
         await ResumeAsync(ct);
         using var retry = await client.PostAsJsonAsync(path, body, ct);
         Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
@@ -55,6 +58,7 @@ public sealed class BookingTransactionTests(ReservationFactory factory) : IClass
         await ResumeAsync(ct);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsync(cancel, null, ct)).StatusCode);
         Assert.Equal(2, await factory.GetReservationStatusValueAsync(id));
+        Assert.Equal(2, await factory.AvailabilityEventCountAsync(ct));
         Assert.Equal(20, await factory.AvailableAsync());
     }
 
@@ -77,6 +81,7 @@ public sealed class BookingTransactionTests(ReservationFactory factory) : IClass
         client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
         using var cancel = await client.PatchAsync($"/api/reservations/{id}/cancel", null, ct);
         Assert.Equal(HttpStatusCode.Conflict, cancel.StatusCode);
+        Assert.Equal(["ReservationConfirmedV1", "ReservationConfirmedV1"], await EventTypesAsync(ct));
         Assert.Equal(18, await factory.AvailableAsync());
     }
 
@@ -166,6 +171,7 @@ public sealed class BookingTransactionTests(ReservationFactory factory) : IClass
         }
         Assert.Equal(20, await factory.AvailableAsync());
         Assert.Equal("[]", await client.GetStringAsync("/api/reservations", ct));
+        Assert.Empty(await EventTypesAsync(ct));
     }
 
     [Fact]
@@ -217,6 +223,13 @@ public sealed class BookingTransactionTests(ReservationFactory factory) : IClass
         retry.DefaultRequestHeaders.Add("Idempotency-Key", key.ToString());
         Assert.Equal(HttpStatusCode.NoContent, (await retry.PatchAsync(path, null, ct)).StatusCode);
         Assert.Equal(20, await factory.AvailableAsync());
+    }
+
+    private async Task<string[]> EventTypesAsync(CancellationToken ct)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReservationDbContext>();
+        return await db.OutboxMessages.Select(m => m.EventType).ToArrayAsync(ct);
     }
 
     private async Task ResumeAsync(CancellationToken ct)

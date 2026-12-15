@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Reservely.Reservation.Domain.Entities;
+using Reservely.Reservation.Infrastructure.Messaging;
 using Reservely.Reservation.Infrastructure.Persistence;
 using Booking = Reservely.Reservation.Domain.Entities.Reservation;
 
@@ -62,6 +63,7 @@ public sealed class BookingWorkflow(ReservationDbContext db, InventoryClient inv
     }
 
     private readonly OperationLease lease = new(db, clock);
+    private readonly ReservationEventWriter events = new(db);
 
     public async Task<List<Guid>> DueAsync(CancellationToken ct)
     {
@@ -105,9 +107,8 @@ public sealed class BookingWorkflow(ReservationDbContext db, InventoryClient inv
                     case (BookingPhase.Cancelling, "released"):
                         var booking = await db.Reservations.SingleAsync(r => r.Id == op.CancelId &&
                             r.BookingId == op.BookingId && r.HoldId == op.HoldId && r.UserId == op.UserId, ct);
-                        booking.FinishCancellation(Now);
-                        op.Complete();
-                        break;
+                        await CheckpointAsync(op, ct, booking);
+                        continue;
                     case (BookingPhase.Cancelling, "confirmed") when fromLookup:
                     case (BookingPhase.Releasing, "active") when fromLookup:
                         continue;
@@ -156,10 +157,16 @@ public sealed class BookingWorkflow(ReservationDbContext db, InventoryClient inv
         }
     }
 
-    private async Task CheckpointAsync(BookingOperation op, CancellationToken ct)
+    private async Task CheckpointAsync(BookingOperation op, CancellationToken ct, Booking? cancellation = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await lease.RenewAsync(op, ct);
+        if (cancellation != null)
+        {
+            cancellation.FinishCancellation(Now);
+            op.Complete();
+            events.Cancelled(op, cancellation);
+        }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -193,6 +200,7 @@ public sealed class BookingWorkflow(ReservationDbContext db, InventoryClient inv
         db.Reservations.Add(booking);
         await db.SaveChangesAsync(ct);
         op.Complete(booking.Id);
+        events.Confirmed(op, booking);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return new(201, booking.Id);

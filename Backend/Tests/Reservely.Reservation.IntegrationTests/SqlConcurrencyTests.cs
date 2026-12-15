@@ -86,6 +86,7 @@ public sealed class SqlConcurrencyTests
         Assert.Single(inventory.Holds);
         Assert.Equal(replay.Id, (await db.Reservations.SingleAsync(r => r.UserId == user, ct)).Id);
         Assert.Equal(1, await db.Operations.CountAsync(o => o.UserId == user, ct));
+        Assert.Equal(["ReservationConfirmedV1"], await EventTypesAsync(db, replay.Id!.Value));
     }
 
     [Fact(Skip = "Disposable SQL Server runs in CI", SkipUnless = nameof(Enabled))]
@@ -106,6 +107,7 @@ public sealed class SqlConcurrencyTests
         var late = await first;
         Assert.Equal(201, late.Status);
         Assert.Equal(late.Id, (await db.Reservations.SingleAsync(r => r.UserId == user, ct)).Id);
+        Assert.Equal(["ReservationConfirmedV1"], await EventTypesAsync(db, late.Id!.Value));
         Assert.Single(inventory.Holds);
     }
 
@@ -123,5 +125,10 @@ public sealed class SqlConcurrencyTests
         var winner = keys[Array.FindIndex(results, r => r.Status == 204)];
         Assert.Equal(204, (await RunAsync(inventory, winner, booking.Id)).Status);
         Assert.Equal(1, inventory.Releases);
+        Assert.Equal(["ReservationConfirmedV1", "ReservationCancelledV1"], await EventTypesAsync(db, booking.Id!.Value));
     }
+
+    private Task<string[]> EventTypesAsync(ReservationDbContext db, int id) =>
+        db.OutboxMessages.Where(m => m.AggregateId == id).OrderBy(m => m.AggregateRevision)
+            .Select(m => m.EventType).ToArrayAsync(ct);
 }
