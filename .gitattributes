@@ -1,1 +1,2 @@
 deploy/sql/*.sh text eol=lf
+deploy/search/*.sh text eol=lf

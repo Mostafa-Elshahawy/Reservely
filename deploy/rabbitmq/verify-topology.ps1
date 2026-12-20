@@ -72,6 +72,20 @@ function Assert-BrokerTopology {
         if (!$policy -or $actual.policy -cne $policy.name) { throw "Missing policy on $name." }
         Assert-BrokerFields $actual.effective_policy_definition $policy.definition "$name policy"
     }
+    if ($env:SEARCH_AMQP_PASSWORD -or $env:SEARCH_QUARANTINE_PASSWORD) {
+        $readers = @{
+            search_reader = '^search\.flights\.v1$'
+            search_quarantine = '^search\.flights\.v1\.dead$'
+        }
+        foreach ($user in $readers.Keys) {
+            $grant = Get-BrokerResource "permissions/$encoded/$user"
+            $identity = Get-BrokerResource "users/$user"
+            if ($grant.configure -cne '^$' -or $grant.read -cne $readers[$user] -or
+                $grant.write -cne '^$' -or $identity.tags.Count -ne 0) {
+                throw "Unexpected Search permissions for $user."
+            }
+        }
+    }
     foreach ($user in 'inventory_publisher','reservation_publisher') {
         $grant = Get-BrokerResource "permissions/$encoded/$user"
         if ($grant.configure -cne '^$' -or $grant.read -cne '^$' -or $grant.write -cne '^reservely\.events$') {

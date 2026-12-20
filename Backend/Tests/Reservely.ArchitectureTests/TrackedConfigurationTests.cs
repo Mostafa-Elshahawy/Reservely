@@ -10,6 +10,7 @@ public sealed class TrackedConfigurationTests
     [InlineData("Auth")]
     [InlineData("Inventory")]
     [InlineData("Reservation")]
+    [InlineData("Search")]
     public void Settings_DoNotContainDatabaseOrJwtSecrets(string owner)
     {
         var path = Path.Combine(
@@ -185,6 +186,30 @@ public sealed class TrackedConfigurationTests
             readme.Split(
                 "--connection $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING",
                 StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public void SearchRolesArePrivateAndCredentialsAreScoped()
+    {
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot, "compose.yml"));
+        foreach (var service in new[] { "search", "search-projector", "search-rebuild", "elasticsearch", "redis" })
+        {
+            var host = GetServiceBlock(compose, service);
+            Assert.DoesNotContain("ports:", host);
+            Assert.DoesNotContain("ConnectionStrings", host);
+            Assert.DoesNotContain("SQL", host);
+            if (service != "search-rebuild")
+            {
+                Assert.DoesNotContain("Inventory__", host);
+                Assert.DoesNotContain("QuarantineUri", host);
+            }
+        }
+        var api = GetServiceBlock(compose, "search");
+        Assert.DoesNotContain("Messaging__", api);
+        Assert.DoesNotContain("AMQP", api);
+        Assert.Contains("SEARCH_API_KEY", api);
+        Assert.Contains("SEARCH_PROJECTOR_KEY", GetServiceBlock(compose, "search-projector"));
+        Assert.Contains("SEARCH_REBUILD_KEY", GetServiceBlock(compose, "search-rebuild"));
     }
 
     private static string FindRepositoryRoot()

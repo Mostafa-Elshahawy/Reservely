@@ -25,12 +25,134 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      SEARCH_AMQP_PASSWORD: ${SEARCH_AMQP_PASSWORD:?Set SEARCH_AMQP_PASSWORD}
+      SEARCH_QUARANTINE_PASSWORD: ${SEARCH_QUARANTINE_PASSWORD:?Set SEARCH_QUARANTINE_PASSWORD}
       INVENTORY_AMQP_PASSWORD: ${INVENTORY_AMQP_PASSWORD:?Set INVENTORY_AMQP_PASSWORD}
       RESERVATION_AMQP_PASSWORD: ${RESERVATION_AMQP_PASSWORD:?Set RESERVATION_AMQP_PASSWORD}
     volumes:
       - ./deploy/rabbitmq:/scripts:ro
     command: ["python", "/scripts/provision.py"]
     restart: "on-failure:5"
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.1
+    mem_limit: 2g
+    cpus: 2
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.authc.api_key.enabled: "true"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?Set ELASTIC_PASSWORD}
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    volumes:
+      - search_index:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", 'printf "user = elastic:%s\n" "$$ELASTIC_PASSWORD" | curl -fsS -K - "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s" >/dev/null']
+      interval: 10s
+      timeout: 5s
+      retries: 18
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.12.2
+    user: redis
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      REDISCLI_AUTH: ${SEARCH_REDIS_PASSWORD:?Set SEARCH_REDIS_PASSWORD}
+    command:
+      - sh
+      - -ec
+      - |
+        printf 'requirepass "%s"\n' "$$REDISCLI_AUTH" | redis-server - --save "" --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  provision-search:
+    profiles: ["maintenance"]
+    image: python:3.13-alpine
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      SEARCH_REPLICAS: ${SEARCH_REPLICAS:-0}
+    volumes:
+      - ./deploy/search:/scripts:ro
+      - ${SEARCH_KEYS_DIR:?Set SEARCH_KEYS_DIR}:/keys
+    command: ["sh", "/scripts/provision.sh"]
+
+  search:
+    image: reservely-search:local
+    build:
+      context: .
+      dockerfile: Backend/Services/Search/Reservely.Search.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Search__Role: api
+      Search__ElasticOrigin: http://elasticsearch:9200
+      Search__ElasticApiKey: ${SEARCH_API_KEY:-}
+      Search__Redis: redis:6379,password=${SEARCH_REDIS_PASSWORD}
+    expose: ["8080"]
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  search-projector:
+    image: reservely-search:local
+    build:
+      context: .
+      dockerfile: Backend/Services/Search/Reservely.Search.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Search__Role: projector
+      Search__ElasticOrigin: http://elasticsearch:9200
+      Search__ElasticApiKey: ${SEARCH_PROJECTOR_KEY:-}
+      Search__Redis: redis:6379,password=${SEARCH_REDIS_PASSWORD}
+      Messaging__Uri: amqp://search_reader:${SEARCH_AMQP_PASSWORD}@rabbitmq/%2Freservely
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      provision-rabbitmq:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  search-rebuild:
+    profiles: ["maintenance"]
+    image: reservely-search:local
+    build:
+      context: .
+      dockerfile: Backend/Services/Search/Reservely.Search.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Search__Role: rebuild
+      Search__ElasticOrigin: http://elasticsearch:9200
+      Search__ElasticApiKey: ${SEARCH_REBUILD_KEY:-}
+      Search__Redis: redis:6379,password=${SEARCH_REDIS_PASSWORD}
+      Messaging__Uri: amqp://search_reader:${SEARCH_AMQP_PASSWORD}@rabbitmq/%2Freservely
+      Search__QuarantineUri: amqp://search_quarantine:${SEARCH_QUARANTINE_PASSWORD}@rabbitmq/%2Freservely
+      Search__PreflightVerified: "false"
+      Search__Replicas: ${SEARCH_REPLICAS:-0}
+      Inventory__BaseAddress: http://inventory:8080
+      Inventory__ExportKey: ${INVENTORY_EXPORT_KEY}
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      provision-rabbitmq:
+        condition: service_completed_successfully
+    restart: "no"
 
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -189,5 +311,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  search_index:
   sql_data:
   rabbitmq_data:

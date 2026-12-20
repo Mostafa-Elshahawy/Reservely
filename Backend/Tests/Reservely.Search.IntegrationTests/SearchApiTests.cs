@@ -12,7 +12,7 @@ public class SearchApiTests
 {
     private static WebApplicationFactory<Program> CreateFactory(SearchFixture f) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
-            host.ConfigureServices(services =>
+            StartupTests.Configure(host).ConfigureServices(services =>
             {
                 services.AddSingleton<TimeProvider>(f);
                 services.AddSingleton<IFlightIndex>(f);
