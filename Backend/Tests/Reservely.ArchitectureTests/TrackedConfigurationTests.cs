@@ -191,15 +191,15 @@ public sealed class TrackedConfigurationTests
     [Fact]
     public void OwnerMigrationDocumentation_RequiresExplicitTargetConnection()
     {
-        var readme = File.ReadAllText(Path.Combine(RepositoryRoot, "README.md"));
+        var guide = File.ReadAllText(Path.Combine(RepositoryRoot, "deploy", "operations.md"));
 
         Assert.Contains(
             "RESERVELY_DESIGN_TIME_CONNECTION_STRING",
-            readme,
+            guide,
             StringComparison.Ordinal);
         Assert.Equal(
             3,
-            readme.Split(
+            guide.Split(
                 "--connection $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING",
                 StringSplitOptions.None).Length - 1);
     }
