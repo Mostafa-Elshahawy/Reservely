@@ -1,4 +1,5 @@
 using Reservely.Messaging.RabbitMq;
+using Reservely.Search.Api.Features.RebuildIndex;
 using Reservely.Search.Api.Domain;
 using Reservely.Search.Api.Infrastructure;
 
@@ -10,7 +11,8 @@ public interface IProjectionSubscription
 }
 
 public sealed class ProjectionSubscription(ProjectionTargets targets, RabbitConsumer consumer,
-    ProjectionStore store, FlightInbox inbox, TimeProvider clock, ILogger<ProjectionSubscription> log) : IProjectionSubscription
+    ProjectionStore store, FlightInbox inbox, TimeProvider clock, ILogger<ProjectionSubscription> log,
+    SearchOptions options) : IProjectionSubscription
 {
     private int running;
 
@@ -24,6 +26,19 @@ public sealed class ProjectionSubscription(ProjectionTargets targets, RabbitCons
         int seconds = 1;
         try
         {
+            if (options.Role == SearchRole.Rebuild)
+            {
+                int failures = 0;
+                try
+                {
+                    await consumer.SubscribeAsync(FlightInbox.Queue, ct, ready,
+                        failed: () => Interlocked.Increment(ref failures));
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+                if (!ct.IsCancellationRequested || Volatile.Read(ref failures) != 0)
+                    throw new IOException("Rebuild delivery failed.");
+                return;
+            }
             while (!ct.IsCancellationRequested)
             {
                 try
@@ -52,15 +67,22 @@ public sealed class ProjectionSubscription(ProjectionTargets targets, RabbitCons
 }
 
 public sealed class ProjectionWorker(IFlightIndex index, IProjectionSubscription subscription,
-    ILogger<ProjectionWorker> log) : BackgroundService
+    ProjectionOwnership ownership, ILogger<ProjectionWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         int seconds = 1;
         while (!stoppingToken.IsCancellationRequested)
         {
-            ProjectionHead head;
-            try { head = await index.ResolveAsync(stoppingToken); }
+            try
+            {
+                // Bootstrap must be able to acquire ownership while no alias exists.
+                await index.ResolveAsync(stoppingToken);
+                await using var owner = await ownership.AcquireAsync(stoppingToken);
+                var head = await index.ResolveAsync(stoppingToken);
+                await subscription.RunAsync([head.Index], () => log.LogInformation("Inventory subscriber ready"), stoppingToken);
+                return;
+            }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 log.LogWarning("Waiting for initialized flight alias after {ErrorKind}", ex.GetType().Name);
@@ -68,8 +90,6 @@ public sealed class ProjectionWorker(IFlightIndex index, IProjectionSubscription
                 seconds = Math.Min(seconds * 2, 30);
                 continue;
             }
-            await subscription.RunAsync([head.Index], () => log.LogInformation("Inventory subscriber ready"), stoppingToken);
-            return;
         }
     }
 }

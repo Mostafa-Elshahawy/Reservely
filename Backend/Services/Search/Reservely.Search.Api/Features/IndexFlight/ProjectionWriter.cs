@@ -4,6 +4,7 @@ using System.Text.Json;
 using Reservely.Contracts;
 using Reservely.Messaging;
 using Reservely.Search.Api.Domain;
+using Reservely.Search.Api.Features.RebuildIndex;
 using Reservely.Search.Api.Infrastructure;
 
 namespace Reservely.Search.Api.Features.IndexFlight;
@@ -15,7 +16,8 @@ public interface IProjectionInvalidator
 
 public sealed record ProjectionResult(InboxResult Result, FlightSearchDocument Document);
 
-public sealed class ProjectionWriter(ProjectionStore store, IProjectionInvalidator invalidator, TimeProvider clock)
+public sealed class ProjectionWriter(ProjectionStore store, IProjectionInvalidator invalidator, TimeProvider clock,
+    RebuildManifest? manifest = null)
 {
     public FlightSearchDocument Prepare(FlightSnapshotV1 snapshot)
     {
@@ -52,6 +54,7 @@ public sealed class ProjectionWriter(ProjectionStore store, IProjectionInvalidat
     public async Task<ProjectionResult> ApplyAsync(string index, FlightSnapshotV1 snapshot, CancellationToken ct)
     {
         var next = Prepare(snapshot);
+        manifest?.Record(index, next);
         var id = next.Id.ToString(CultureInfo.InvariantCulture);
         try
         {

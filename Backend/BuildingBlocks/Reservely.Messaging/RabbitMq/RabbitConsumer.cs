@@ -24,7 +24,17 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
-    public async Task SubscribeAsync(string queue, CancellationToken ct, Action? ready = null, Action? acknowledged = null)
+    public static async Task<(uint Ready, uint Consumers)> InspectAsync(BrokerOptions credentials,
+        string queue, CancellationToken ct)
+    {
+        await using var connection = await RabbitConnection.Factory(credentials).CreateConnectionAsync(ct);
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
+        var state = await channel.QueueDeclarePassiveAsync(queue, ct);
+        return (state.MessageCount, state.ConsumerCount);
+    }
+
+    public async Task SubscribeAsync(string queue, CancellationToken ct, Action? ready = null, Action? acknowledged = null,
+        Action? failed = null)
     {
         await using var connection = await RabbitConnection.Factory(options).CreateConnectionAsync(ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
@@ -35,6 +45,7 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
         subscription.UnregisteredAsync += (_, _) => { ended.TrySetResult(); return Task.CompletedTask; };
         channel.CallbackExceptionAsync += (_, _) =>
         {
+            failed?.Invoke();
             MessagingMetrics.Failures.Add(1);
             ended.TrySetResult();
             return Task.CompletedTask;
@@ -62,6 +73,7 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
             }
             else MessagingMetrics.Failures.Add(1);
 
+            if (decision != DeliveryDecision.Ack || work.IsCancellationRequested) failed?.Invoke();
             if (work.IsCancellationRequested) return;
             if (decision == DeliveryDecision.Ack)
             {
