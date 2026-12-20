@@ -5,7 +5,12 @@ using RabbitMQ.Client.Exceptions;
 
 namespace Reservely.Messaging.RabbitMq;
 
-public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer)
+public interface ISerialSubscription
+{
+    Task SubscribeAsync(string queue, ushort prefetch, Action acknowledged, Action rejected, CancellationToken ct);
+}
+
+public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer) : ISerialSubscription
 {
     public async Task RunAsync(string queue, CancellationToken ct)
     {
@@ -33,12 +38,23 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
         return (state.MessageCount, state.ConsumerCount);
     }
 
-    public async Task SubscribeAsync(string queue, CancellationToken ct, Action? ready = null, Action? acknowledged = null,
-        Action? failed = null, bool drainOnCancel = false)
+    internal static ushort ResolvePrefetch(bool drainOnCancel, ushort? prefetch) =>
+        prefetch ?? (drainOnCancel ? (ushort)1 : (ushort)8);
+
+    public Task SubscribeAsync(string queue, CancellationToken ct, Action? ready = null, Action? acknowledged = null,
+        Action? failed = null, bool drainOnCancel = false, ushort? prefetch = null) =>
+        SubscribeCoreAsync(queue, ct, ready, acknowledged, failed, drainOnCancel, prefetch, null);
+
+    Task ISerialSubscription.SubscribeAsync(string queue, ushort prefetch, Action acknowledged, Action rejected,
+        CancellationToken ct) =>
+        SubscribeCoreAsync(queue, ct, null, acknowledged, null, false, prefetch, rejected);
+
+    private async Task SubscribeCoreAsync(string queue, CancellationToken ct, Action? ready, Action? acknowledged,
+        Action? failed, bool drainOnCancel, ushort? prefetch, Action? rejected)
     {
         await using var connection = await RabbitConnection.Factory(options).CreateConnectionAsync(ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
-        await channel.BasicQosAsync(0, drainOnCancel ? (ushort)1 : (ushort)8, global: false, ct);
+        await channel.BasicQosAsync(0, ResolvePrefetch(drainOnCancel, prefetch), global: false, ct);
         var subscription = new AsyncEventingBasicConsumer(channel);
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         subscription.ShutdownAsync += (_, _) =>
@@ -90,6 +106,7 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
             {
                 await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, work);
                 MessagingMetrics.DeadLetters.Add(1);
+                rejected?.Invoke();
             }
             else
                 ended.TrySetResult();

@@ -11,12 +11,13 @@ public sealed class TrackedConfigurationTests
     [InlineData("Inventory")]
     [InlineData("Reservation")]
     [InlineData("Search")]
+    [InlineData("Notification")]
     public void Settings_DoNotContainDatabaseOrJwtSecrets(string owner)
     {
         var path = Path.Combine(
             RepositoryRoot,
             "Backend",
-            "Services", owner, $"Reservely.{owner}.Api",
+            "Services", owner, owner == "Notification" ? "Reservely.Notification.Worker" : $"Reservely.{owner}.Api",
             "appsettings.json");
         using var document = JsonDocument.Parse(File.ReadAllText(path));
 
@@ -24,6 +25,11 @@ public sealed class TrackedConfigurationTests
         Assert.False(
             root.TryGetProperty("ConnectionStrings", out var connectionStrings) &&
             connectionStrings.TryGetProperty("ReservelyDB", out _));
+        if (owner == "Notification")
+        {
+            Assert.False(root.TryGetProperty("Messaging", out _));
+            Assert.False(root.GetProperty("Notification").GetProperty("Enabled").GetBoolean());
+        }
         Assert.False(
             root.TryGetProperty("Jwt", out var jwt) &&
             jwt.TryGetProperty("Secret", out _));
@@ -60,6 +66,7 @@ public sealed class TrackedConfigurationTests
         Assert.Contains("NEXT_PUBLIC_API_BASE_URL", values.Keys);
         Assert.Contains("replace", values["MSSQL_SA_PASSWORD"], StringComparison.OrdinalIgnoreCase);
         foreach (var name in new[] { "AUTH_DB_PASSWORD", "BACKEND_DB_PASSWORD", "AUTH_KEYS_DIR",
+            "NOTIFICATION_DB_PASSWORD", "NOTIFICATION_AMQP_PASSWORD",
             "INVENTORY_DB_PASSWORD", "INVENTORY_RESERVATION_KEY", "INVENTORY_EXPORT_KEY" })
             Assert.Contains("replace", values[name], StringComparison.OrdinalIgnoreCase);
         Assert.Equal("http://localhost:5000/api", values["NEXT_PUBLIC_API_BASE_URL"]);
@@ -121,7 +128,7 @@ public sealed class TrackedConfigurationTests
             "find TestResults -type f -name '*.trx'",
             workflow,
             StringComparison.Ordinal);
-        Assert.Contains("test \"$report_count\" -eq 7", workflow, StringComparison.Ordinal);
+        Assert.Contains("test \"$report_count\" -eq 8", workflow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -137,6 +144,15 @@ public sealed class TrackedConfigurationTests
         Assert.DoesNotContain("PASSWORD", script, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("SECRET", script, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("CREATE LOGIN", script, StringComparison.OrdinalIgnoreCase);
+        var identityCheck = script.IndexOf("COUNT(DISTINCT principal_id)", StringComparison.Ordinal);
+        var firstGrant = script.IndexOf("GRANT ", StringComparison.OrdinalIgnoreCase);
+        Assert.True(identityCheck >= 0 && identityCheck < firstGrant,
+            "Reject shared SQL principals before granting access to any schema.");
+        var check = script[identityCheck..firstGrant];
+        foreach (var owner in new[] { "Auth", "Inventory", "Reservation", "Notification" })
+            Assert.Contains($"USER_ID(N'$({owner}User)')", check, StringComparison.Ordinal);
+        Assert.Contains("<> 4", check, StringComparison.Ordinal);
+        Assert.Contains("THROW", check, StringComparison.Ordinal);
         Assert.Contains("$(AuthUser)", script, StringComparison.Ordinal);
         Assert.Contains("$(InventoryUser)", script, StringComparison.Ordinal);
         Assert.Contains("$(ReservationUser)", script, StringComparison.Ordinal);
@@ -210,6 +226,40 @@ public sealed class TrackedConfigurationTests
         Assert.Contains("SEARCH_API_KEY", api);
         Assert.Contains("SEARCH_PROJECTOR_KEY", GetServiceBlock(compose, "search-projector"));
         Assert.Contains("SEARCH_REBUILD_KEY", GetServiceBlock(compose, "search-rebuild"));
+    }
+
+    [Fact]
+    public void NotificationIsPrivateAndOptIn()
+    {
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot, "compose.yml"));
+        var host = GetServiceBlock(compose, "notification");
+        Assert.DoesNotContain("ports:", host);
+        Assert.Contains("profiles: [\"notification\"]", host);
+        Assert.Contains("Notification__Enabled: ${NOTIFICATION_ENABLED:-false}", host);
+        Assert.Contains("Notification__ActivationUtc: ${NOTIFICATION_ACTIVATION_UTC:-}", host);
+        Assert.Contains("User Id=reservely_notification", host);
+        Assert.Contains("Password=${NOTIFICATION_DB_PASSWORD}", host);
+        Assert.Contains("amqp://notification_reader:${NOTIFICATION_AMQP_PASSWORD}@", host);
+        foreach (var forbidden in new[] { "RABBITMQ_DEFAULT", "MSSQL_SA", "SEARCH_", "INVENTORY_", "RESERVATION_", "BACKEND_", "AUTH_" })
+            Assert.DoesNotContain(forbidden, host);
+        Assert.Contains("${RESERVATION_DISPATCH_ENABLED:-false}", GetServiceBlock(compose, "reservation"));
+        Assert.Contains("${INVENTORY_DISPATCH_ENABLED:-false}", GetServiceBlock(compose, "inventory"));
+        var example = File.ReadAllLines(Path.Combine(RepositoryRoot, ".env.example"));
+        Assert.Contains("NOTIFICATION_ENABLED=false", example);
+        Assert.Contains("NOTIFICATION_ACTIVATION_UTC=", example);
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "deploy", "rabbitmq", "definitions.json")));
+        Assert.Equal(4, manifest.RootElement.GetProperty("queues").GetArrayLength());
+    }
+
+    [Fact]
+    public void NotificationGrantsStayWithinSchema()
+    {
+        var grants = File.ReadAllText(Path.Combine(RepositoryRoot, "deploy", "sql", "service-permissions.sql"));
+        Assert.Contains("GRANT CREATE TABLE TO [$(NotificationUser)]", grants);
+        Assert.Contains("GRANT ALTER ON SCHEMA::[notification] TO [$(NotificationUser)]", grants);
+        Assert.Contains("GRANT SELECT, INSERT, UPDATE, DELETE, REFERENCES ON SCHEMA::[notification] TO [$(NotificationUser)]", grants);
+        foreach (var line in grants.Split('\n').Where(line => line.Contains("ON SCHEMA::")))
+            Assert.Equal(line.Contains("[notification]"), line.Contains("$(NotificationUser)"));
     }
 
     private static string FindRepositoryRoot()

@@ -51,11 +51,12 @@ jobs:
           SQLCMDPASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
           AUTH_DB_PASSWORD: Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           BACKEND_DB_PASSWORD: Backend!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          NOTIFICATION_DB_PASSWORD: Notification!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           INVENTORY_DB_PASSWORD: Inventory!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
         run: |
           docker cp deploy/sql "$SQL_CONTAINER:/tmp/provision"
           for attempt in 1 2; do
-            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD \
+            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD -e NOTIFICATION_DB_PASSWORD \
               "$SQL_CONTAINER" bash provision-development.sh localhost
           done
           docker exec -w /tmp/provision -e SQLCMDPASSWORD "$SQL_CONTAINER" \
@@ -77,7 +78,7 @@ jobs:
         shell: bash
         run: |
           report_count="$(find TestResults -type f -name '*.trx' | wc -l)"
-          test "$report_count" -eq 7
+          test "$report_count" -eq 8
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
           passed = {node.get("testName") for trx in pathlib.Path("TestResults").rglob("*.trx")
@@ -158,11 +159,12 @@ jobs:
           SQLCMDPASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
           AUTH_DB_PASSWORD: Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           BACKEND_DB_PASSWORD: Backend!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          NOTIFICATION_DB_PASSWORD: Notification!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           INVENTORY_DB_PASSWORD: Inventory!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
         run: |
           docker cp deploy/sql "$SQL_CONTAINER:/tmp/provision"
           for attempt in 1 2; do
-            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD \
+            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD -e NOTIFICATION_DB_PASSWORD \
               "$SQL_CONTAINER" bash provision-development.sh localhost
           done
           docker exec -w /tmp/provision -e SQLCMDPASSWORD "$SQL_CONTAINER" \
@@ -176,6 +178,18 @@ jobs:
           echo "::add-mask::$INVENTORY_AMQP_PASSWORD"
           echo "::add-mask::$RESERVATION_AMQP_PASSWORD"
           echo "RESERVATION_AMQP_PASSWORD=$RESERVATION_AMQP_PASSWORD" >> "$GITHUB_ENV"
+          export NOTIFICATION_AMQP_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$NOTIFICATION_AMQP_PASSWORD"
+          echo "NOTIFICATION_AMQP_PASSWORD=$NOTIFICATION_AMQP_PASSWORD" >> "$GITHUB_ENV"
+          assert_invalid_grants() {
+            local result
+            if result=$(MESSAGING_TEST_MANAGEMENT=invalid://offline python3 deploy/rabbitmq/provision.py 2>&1); then
+              exit 1
+            fi
+            test "$result" = "Choose a provisioning identity and distinct, non-placeholder secrets."
+          }
+          NOTIFICATION_AMQP_PASSWORD="$INVENTORY_AMQP_PASSWORD" assert_invalid_grants
+          RABBITMQ_DEFAULT_USER=notification_reader assert_invalid_grants
           curl --fail --silent --retry 20 --retry-all-errors --retry-delay 2 -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" "$MESSAGING_TEST_MANAGEMENT/api/overview" > /dev/null
           python3 deploy/rabbitmq/provision.py
           pwsh -File deploy/rabbitmq/verify-topology.ps1
@@ -227,6 +241,103 @@ jobs:
           for case in required:
               if "Reservely.Messaging.IntegrationTests." + case not in passed:
                   raise SystemExit(f"Missing passing messaging test {case}")
+          PY
+
+  notification:
+    name: Notification delivery and recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
+        ports:
+          - 127.0.0.1:1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $MSSQL_SA_PASSWORD -C -Q 'SELECT 1'"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+
+      rabbitmq:
+        image: rabbitmq:4.4.1-management
+        env:
+          RABBITMQ_DEFAULT_USER: ci_provisioner
+          RABBITMQ_DEFAULT_PASS: CiRabbit-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 127.0.0.1:5672:5672
+          - 127.0.0.1:15672:15672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_running"
+          --health-interval 5s --health-timeout 10s --health-retries 30
+    env:
+      RABBITMQ_DEFAULT_USER: ci_provisioner
+      RABBITMQ_DEFAULT_PASS: CiRabbit-${{ github.run_id }}-${{ github.run_attempt }}
+      MESSAGING_TEST_MANAGEMENT: http://127.0.0.1:15672
+      MESSAGING_TEST_VHOST: /reservely-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up .NET from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Verify repeated provisioning and schema isolation
+        env:
+          SQL_CONTAINER: ${{ job.services.sqlserver.id }}
+          SQLCMDPASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
+          AUTH_DB_PASSWORD: Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          BACKEND_DB_PASSWORD: Backend!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          NOTIFICATION_DB_PASSWORD: Notification!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          INVENTORY_DB_PASSWORD: Inventory!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+        run: |
+          docker cp deploy/sql "$SQL_CONTAINER:/tmp/provision"
+          for attempt in 1 2; do
+            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD -e NOTIFICATION_DB_PASSWORD \
+              "$SQL_CONTAINER" bash provision-development.sh localhost
+          done
+          docker exec -w /tmp/provision -e SQLCMDPASSWORD "$SQL_CONTAINER" \
+            /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -i verify-development.sql
+
+      - name: Provision and verify isolated messaging topology
+        shell: bash
+        run: |
+          export INVENTORY_AMQP_PASSWORD="$(openssl rand -hex 32)"
+          export RESERVATION_AMQP_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$INVENTORY_AMQP_PASSWORD"
+          echo "::add-mask::$RESERVATION_AMQP_PASSWORD"
+          echo "RESERVATION_AMQP_PASSWORD=$RESERVATION_AMQP_PASSWORD" >> "$GITHUB_ENV"
+          export NOTIFICATION_AMQP_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$NOTIFICATION_AMQP_PASSWORD"
+          echo "NOTIFICATION_AMQP_PASSWORD=$NOTIFICATION_AMQP_PASSWORD" >> "$GITHUB_ENV"
+          curl --fail --silent --retry 20 --retry-all-errors --retry-delay 2 -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" "$MESSAGING_TEST_MANAGEMENT/api/overview" > /dev/null
+          python3 deploy/rabbitmq/provision.py
+          python3 deploy/rabbitmq/provision.py
+          pwsh -File deploy/rabbitmq/verify-topology.ps1
+
+      - name: Migrate Notification and verify broker delivery
+        env:
+          DOTNET_ENVIRONMENT: Development
+          NOTIFICATION_CI: "1"
+          NOTIFICATION_DB_PASSWORD: Notification!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          BACKEND_DB_PASSWORD: Backend!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+        run: |
+          ConnectionStrings__ReservelyDB="Server=127.0.0.1,1433;Database=ReservelyDB;User Id=reservely_notification;Password=$NOTIFICATION_DB_PASSWORD;TrustServerCertificate=true" \
+            dotnet run --project Backend/Services/Notification/Reservely.Notification.Worker --no-launch-profile -- --migrate
+          dotnet test Backend/Tests/Reservely.Notification.IntegrationTests --filter FullyQualifiedName~LiveNotificationTests --logger trx --results-directory NotificationResults
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          required = [
+              "DuplicateAcrossWorkers", "CancellationWins", "TransientThenAccepted",
+              "TerminalRejectsOriginal", "CrashWindows", "SqlLossPausesIntake", "BookingUnaffected"
+          ]
+          prefix = "Reservely.Notification.IntegrationTests.LiveNotificationTests."
+          results = [(n.get("testName"), n.get("outcome")) for f in pathlib.Path("NotificationResults").glob("*.trx")
+                     for n in ET.parse(f).iter() if n.tag.endswith("}UnitTestResult")]
+          if sorted(results) != sorted((prefix + case, "Passed") for case in required):
+              raise SystemExit(f"Expected exactly seven distinct passing Notification cases, got {results}")
           PY
 
   search:
@@ -425,7 +536,7 @@ jobs:
         run: cp .env.example .env
 
       - name: Validate Compose configuration
-        run: docker compose config --quiet
+        run: docker compose --profile notification config --quiet
 
       - name: Build internal hosts and Gateway
-        run: docker compose build auth inventory reservation search gateway
+        run: docker compose --profile notification build auth inventory reservation search notification gateway

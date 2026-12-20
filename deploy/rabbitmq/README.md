@@ -1,10 +1,10 @@
 # RabbitMQ operations
 
-Inventory and Reservation capture events in SQL even when dispatch is off. No production consumer starts in this release. Expect queue growth until Search and Notification are ready.
+Inventory and Reservation capture events in SQL even when dispatch is off. Monitor queue growth whenever dispatch runs ahead of Search or Notification.
 
 ## Provision before enabling dispatch
 
-1. For local development, copy the root environment example and replace every placeholder. Choose a distinct provisioning user and generate each of the three RabbitMQ passwords independently with `openssl rand -hex 32`. Keep both dispatch switches false. The Compose broker uses a stable hostname and a named volume. Its initial administrator credentials take effect on empty storage only. Rotate an existing administrator through the broker before updating its secret. Preserve the volume.
+1. For local development, copy the root environment example and replace every placeholder. Choose a distinct provisioning user and generate each RabbitMQ password independently with `openssl rand -hex 32`. Keep both dispatch switches false. The Compose broker uses a stable hostname and a named volume. Its initial administrator credentials take effect on empty storage only. Rotate an existing administrator through the broker before updating its secret. Preserve the volume.
 2. The development provisioning job runs [provision.py](provision.py) after broker startup. It imports [definitions.json](definitions.json) using the management API and grants `inventory_publisher` and `reservation_publisher` write access only to `reservely.events` on `/reservely`. A failed job must be corrected before dispatch. An import does not remove stale bindings. No host ports are published and API startup does not wait for RabbitMQ.
 3. In production, use a private replicated broker with a quorum of nodes. Import the same manifest as a dedicated provisioner. Set grants equivalent to the script. Neither publisher gets management, configure or read access. A direct exchange grants write access at exchange scope, so producers also validate routing keys against their persisted envelopes. Give future subscribers read access only to their own source queue. Keep quarantine access separate. Restrict the administrator to the provisioning environment.
 4. Use a server certificate valid for the private DNS name and install the issuing CA in each client trust store. Disable cleartext listeners in production. Supply `Messaging__Uri` from each owner's secret store with scheme `amqps`, URI-encoded credentials, the private broker host and path `/%2Freservely`. The development Compose configuration uses cleartext on the private network. Never print connection strings, payloads or credentials.
@@ -14,13 +14,15 @@ Inventory and Reservation capture events in SQL even when dispatch is off. No pr
 ./deploy/rabbitmq/verify-topology.ps1 -Management https://broker.example.internal:15671 -Vhost /reservely
 ```
 
+Supplying `NOTIFICATION_AMQP_PASSWORD` enables provisioning and verification of `notification_reader` independently of Search. Include it in the verifier environment to check the exact read expression for `notification.reservations.v1`, empty tags and denied configure/write grants. This excludes both Search queues and `notification.reservations.v1.dead`. Keep the Search credential pair together for Search grant verification. See the [Notification rollout](../notification/README.md) before consuming.
+
 Require a successful exit. The check covers the two direct exchanges, six exclusive event destinations, two dead-letter routes, four durable quorum queues, effective limits and publisher grants. Treat any drift, expiry, alternate routing, missing target or operator override as a deployment failure. Repeat after broker changes and periodically through operations monitoring. Test the pause and restart procedure before enabling traffic.
 
 ## Rollout and rollback
 
 Quiesce old writers and apply the additive owner migrations. Deploy both owners with dispatch disabled. Verify captured rows for controlled writes and enable normal writes only once all writers capture events. After provisioning, validation and alert checks, enable one owner at a time via `Messaging__DispatchEnabled=true`. The Compose equivalents are `INVENTORY_DISPATCH_ENABLED` and `RESERVATION_DISPATCH_ENABLED`. Roll all replicas of that owner. Verify confirmed sends and the corresponding queue increase. HTTP readiness remains independent of the broker.
 
-To roll back delivery, switch dispatch off and preserve SQL journals and broker storage. A downgrade to writers without capture requires paused writes until reconciliation is agreed. Never purge pending rows, inbox markers, published history or dead letters. Establish a storage review schedule before going live. Before enabling future notification delivery, define a go-live cutoff or explicitly approve a historical delivery policy. Old messages must not automatically trigger live email.
+To roll back delivery, switch dispatch off and preserve SQL journals and broker storage. A downgrade to writers without capture requires paused writes until reconciliation is agreed. Never purge pending rows, inbox markers, published history or dead letters. Establish a storage review schedule before going live. Keep the recorded Notification activation cutoff across restarts. Old messages must not automatically trigger live email.
 
 ## Capacity and alerts
 
