@@ -77,7 +77,7 @@ jobs:
         shell: bash
         run: |
           report_count="$(find TestResults -type f -name '*.trx' | wc -l)"
-          test "$report_count" -eq 6
+          test "$report_count" -eq 7
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
           passed = {node.get("testName") for trx in pathlib.Path("TestResults").rglob("*.trx")

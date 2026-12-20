@@ -120,7 +120,7 @@ public sealed class TrackedConfigurationTests
             "find TestResults -type f -name '*.trx'",
             workflow,
             StringComparison.Ordinal);
-        Assert.Contains("test \"$report_count\" -eq 6", workflow, StringComparison.Ordinal);
+        Assert.Contains("test \"$report_count\" -eq 7", workflow, StringComparison.Ordinal);
     }
 
     [Fact]

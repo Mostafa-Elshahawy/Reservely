@@ -36,6 +36,15 @@ public sealed class ProjectReferenceTests
     }
 
     [Fact]
+    public void SearchReferencesOnlyContractsAndMessaging()
+    {
+        var host = Path.Combine(RepositoryPaths.Backend, "Services", "Search", "Reservely.Search.Api");
+        var references = ReadProjectReferences(Path.Combine(host, "Reservely.Search.Api.csproj"))
+            .Select(reference => Path.GetFullPath(Path.Combine(host, reference)));
+        Assert.Equal([Block("Contracts"), Block("Messaging")], references.Order());
+    }
+
+    [Fact]
     public void GatewayHasNoProjectReferences()
     {
         var gatewayProject = Path.Combine(
