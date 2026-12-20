@@ -51,11 +51,12 @@ jobs:
           SQLCMDPASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
           AUTH_DB_PASSWORD: Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           BACKEND_DB_PASSWORD: Backend!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          NOTIFICATION_DB_PASSWORD: Notification!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           INVENTORY_DB_PASSWORD: Inventory!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
         run: |
           docker cp deploy/sql "$SQL_CONTAINER:/tmp/provision"
           for attempt in 1 2; do
-            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD \
+            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD -e NOTIFICATION_DB_PASSWORD \
               "$SQL_CONTAINER" bash provision-development.sh localhost
           done
           docker exec -w /tmp/provision -e SQLCMDPASSWORD "$SQL_CONTAINER" \
@@ -158,11 +159,12 @@ jobs:
           SQLCMDPASSWORD: Ci!${{ github.run_id }}-${{ github.run_attempt }}-Sql
           AUTH_DB_PASSWORD: Auth!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           BACKEND_DB_PASSWORD: Backend!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
+          NOTIFICATION_DB_PASSWORD: Notification!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
           INVENTORY_DB_PASSWORD: Inventory!${{ github.run_id }}-${{ github.run_attempt }}-Disposable
         run: |
           docker cp deploy/sql "$SQL_CONTAINER:/tmp/provision"
           for attempt in 1 2; do
-            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD \
+            docker exec -w /tmp/provision -e SQLCMDPASSWORD -e AUTH_DB_PASSWORD -e BACKEND_DB_PASSWORD -e INVENTORY_DB_PASSWORD -e NOTIFICATION_DB_PASSWORD \
               "$SQL_CONTAINER" bash provision-development.sh localhost
           done
           docker exec -w /tmp/provision -e SQLCMDPASSWORD "$SQL_CONTAINER" \
@@ -176,6 +178,18 @@ jobs:
           echo "::add-mask::$INVENTORY_AMQP_PASSWORD"
           echo "::add-mask::$RESERVATION_AMQP_PASSWORD"
           echo "RESERVATION_AMQP_PASSWORD=$RESERVATION_AMQP_PASSWORD" >> "$GITHUB_ENV"
+          export NOTIFICATION_AMQP_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$NOTIFICATION_AMQP_PASSWORD"
+          echo "NOTIFICATION_AMQP_PASSWORD=$NOTIFICATION_AMQP_PASSWORD" >> "$GITHUB_ENV"
+          assert_invalid_grants() {
+            local result
+            if result=$(MESSAGING_TEST_MANAGEMENT=invalid://offline python3 deploy/rabbitmq/provision.py 2>&1); then
+              exit 1
+            fi
+            test "$result" = "Choose a provisioning identity and distinct, non-placeholder secrets."
+          }
+          NOTIFICATION_AMQP_PASSWORD="$INVENTORY_AMQP_PASSWORD" assert_invalid_grants
+          RABBITMQ_DEFAULT_USER=notification_reader assert_invalid_grants
           curl --fail --silent --retry 20 --retry-all-errors --retry-delay 2 -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" "$MESSAGING_TEST_MANAGEMENT/api/overview" > /dev/null
           python3 deploy/rabbitmq/provision.py
           pwsh -File deploy/rabbitmq/verify-topology.ps1
@@ -425,7 +439,7 @@ jobs:
         run: cp .env.example .env
 
       - name: Validate Compose configuration
-        run: docker compose config --quiet
+        run: docker compose --profile notification config --quiet
 
       - name: Build internal hosts and Gateway
-        run: docker compose build auth inventory reservation search gateway
+        run: docker compose --profile notification build auth inventory reservation search notification gateway

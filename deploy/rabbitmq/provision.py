@@ -19,8 +19,10 @@ if "SEARCH_AMQP_PASSWORD" in os.environ or "SEARCH_QUARANTINE_PASSWORD" in os.en
         "search_reader": (os.getenv("SEARCH_AMQP_PASSWORD"), r"^search\.flights\.v1$"),
         "search_quarantine": (os.getenv("SEARCH_QUARANTINE_PASSWORD"), r"^search\.flights\.v1\.dead$"),
     }
+if "NOTIFICATION_AMQP_PASSWORD" in os.environ:
+    readers["notification_reader"] = (os.environ["NOTIFICATION_AMQP_PASSWORD"], r"^notification\.reservations\.v1$")
 secrets = [password, *publishers.values(), *(entry[0] for entry in readers.values())]
-if (admin in {"search_reader", "search_quarantine"} or admin in publishers or admin == "guest" or not admin or not vhost or
+if (admin in {"search_reader", "search_quarantine", "notification_reader"} or admin in publishers or admin == "guest" or not admin or not vhost or
         len(set(secrets)) != len(secrets) or
         any(not value or value.startswith("replace") for value in [admin, *secrets])):
     sys.exit("Choose a provisioning identity and distinct, non-placeholder secrets.")
@@ -62,4 +64,4 @@ for user, secret in publishers.items():
 for user, (secret, pattern) in readers.items():
     request("PUT", "users/" + user, {"password": secret, "tags": ""})
     request("PUT", permissions + user, {"configure": "^$", "read": pattern, "write": "^$"})
-print("Provisioned the RabbitMQ vhost, topology and publisher grants.")
+print("Provisioned the RabbitMQ vhost, topology and service grants.")

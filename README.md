@@ -24,12 +24,14 @@ The Search CI job uses disposable Elasticsearch, Redis and RabbitMQ. Local runs 
 
 Inventory and Reservation record events in their own SQL schemas in the same transaction as each business change. Private HTTP still handles synchronous booking commands. See [RabbitMQ setup and recovery](deploy/rabbitmq/README.md) before enabling dispatch.
 
-**Stage 6 upgrade.** Back up the database, pause old writers and apply the two additive ReliableMessaging migrations. Existing flights start at revision zero. Existing completed reservations do not produce historical events. Deploy both owners with capture enabled and dispatch disabled. Replace the new broker settings in the ignored environment file before starting the development stack. For Stage 7, verify private queues, grants and capacity before enabling Inventory dispatch. Leave Reservation dispatch unchanged. Notification remains unconsumed. Monitor pending events and inbox storage.
+**Stage 6 upgrade.** Back up the database, pause old writers and apply the two additive ReliableMessaging migrations. Existing flights start at revision zero. Existing completed reservations do not produce historical events. Deploy both owners with capture enabled and dispatch disabled. Replace the new broker settings in the ignored environment file before starting the development stack. For Stage 7, verify private queues, grants and capacity before enabling Inventory dispatch. Leave Reservation dispatch unchanged. Notification consumption defaults off. Monitor pending events and inbox storage.
 
 | Producer | Facts | Durable destination |
 |---|---|---|
 | Inventory | FlightPublishedV1, FlightUpdatedV1, FlightStatusChangedV1, InventoryChangedV1 | `search.flights.v1` |
 | Reservation | ReservationConfirmedV1, ReservationCancelledV1 | `notification.reservations.v1` |
+
+**Stage 8 Notification.** The private worker simulates confirmation and cancellation email through redacted logs. Replace both Notification password placeholders before development provisioning, even with the worker profile off. Follow the [Notification runbook](deploy/notification/README.md) for migration, grants, the activation cutoff and rollback. Reservation dispatch remains independent and defaults off.
 
 Delivery is at least once. Retries preserve the original bytes and message ID. SQL consumers commit their effect and inbox key together before acknowledgement. Search uses revision checks in Elasticsearch. A private flight export with `includeDeleted=true` includes revisioned tombstones for index rebuilds.
 
@@ -62,7 +64,7 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$keys/dev-1.p
 openssl pkey -in "$keys/dev-1.pem" -pubout -out "$keys/dev-1.pub"
 ```
 
-In the ignored `.env`, set `AUTH_KEYS_DIR` to the absolute directory path. Grant the Auth container's unprivileged account read access to the mounted files. Keep the directory private and store only the active private key and published public keys there. Set distinct strong passwords for SQL administration, Auth, Inventory and Reservation. The development provisioner accepts service passwords of 16 to 128 characters using letters, digits and `!_.-`. Use mixed case, digits and symbols. Existing logins keep their passwords. Coordinate password changes with the SQL administrator.
+In the ignored `.env`, set `AUTH_KEYS_DIR` to the absolute directory path. Grant the Auth container's unprivileged account read access to the mounted files. Keep the directory private and store only the active private key and published public keys there. Set distinct strong passwords for SQL administration, Auth, Inventory, Reservation and Notification. The development provisioner accepts service passwords of 16 to 128 characters using letters, digits and `!_.-`. Use mixed case, digits and symbols. Existing logins keep their passwords. Coordinate password changes with the SQL administrator.
 
 Set `INVENTORY_DB_PASSWORD` and generate two independent credentials with `openssl rand -base64 32` (run twice). Set `INVENTORY_RESERVATION_KEY` and `INVENTORY_EXPORT_KEY` in the ignored environment file. Keep these keys server-side. Use private TLS connections outside isolated development.
 
@@ -120,7 +122,7 @@ For direct development runs use the environment variable names in [Compose](comp
 
 ### Service-owned database schemas
 
-Auth applies migrations and seeds missing roles in `auth`. Inventory migrates `inventory` and seeds airports. Reservation migrates `reservation`. All three schemas have separate migration histories in one database. The [development job](deploy/sql/provision-development.sql) uses SQL administration credentials only during provisioning. It grants `reservely_auth` access to Auth, `reservely_inventory` access to Inventory and `reservely_backend` access to Reservation.
+Auth applies migrations and seeds missing roles in `auth`. Inventory migrates `inventory` and seeds airports. Reservation migrates `reservation`. Notification migrates `notification` only with `--migrate`. All four schemas have separate migration histories in one database. The [development job](deploy/sql/provision-development.sql) uses SQL administration credentials only during provisioning. It grants `reservely_auth` access to Auth, `reservely_inventory` access to Inventory, `reservely_backend` access to Reservation and `reservely_notification` access to Notification.
 
 Generate a new owner migration from the repository root with the matching .NET 10 EF tool:
 
@@ -139,7 +141,7 @@ dotnet ef database update --project Backend/Services/Inventory/Reservely.Invento
 dotnet ef database update --project Backend/Services/Reservation/Reservely.Reservation.Infrastructure --startup-project Backend/Services/Reservation/Reservely.Reservation.Api --context ReservationDbContext --connection $env:RESERVELY_DESIGN_TIME_CONNECTION_STRING
 ```
 
-For deployments outside Compose, run the SQLCMD-compatible [service permissions script](deploy/sql/service-permissions.sql) as a privileged provisioning identity before owner migrations. It creates the fixed owner schemas when absent, accepts pre-created database-user names through `AuthUser`, `InventoryUser`, and `ReservationUser`, grants each user DML plus table-migration rights only for its owner schema, and contains no login or credential creation.
+For deployments outside Compose, run the SQLCMD-compatible [service permissions script](deploy/sql/service-permissions.sql) as a privileged provisioning identity before owner migrations. It creates the fixed owner schemas when absent, accepts pre-created database-user names through `AuthUser`, `InventoryUser`, `ReservationUser` and `NotificationUser` (the Notification migrator), grants each user DML plus table-migration rights only for its owner schema, and contains no login or credential creation.
 
 
 

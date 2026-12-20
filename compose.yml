@@ -28,6 +28,7 @@ services:
       SEARCH_AMQP_PASSWORD: ${SEARCH_AMQP_PASSWORD:?Set SEARCH_AMQP_PASSWORD}
       SEARCH_QUARANTINE_PASSWORD: ${SEARCH_QUARANTINE_PASSWORD:?Set SEARCH_QUARANTINE_PASSWORD}
       INVENTORY_AMQP_PASSWORD: ${INVENTORY_AMQP_PASSWORD:?Set INVENTORY_AMQP_PASSWORD}
+      NOTIFICATION_AMQP_PASSWORD: ${NOTIFICATION_AMQP_PASSWORD:?Set NOTIFICATION_AMQP_PASSWORD}
       RESERVATION_AMQP_PASSWORD: ${RESERVATION_AMQP_PASSWORD:?Set RESERVATION_AMQP_PASSWORD}
     volumes:
       - ./deploy/rabbitmq:/scripts:ro
@@ -191,6 +192,7 @@ services:
       SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD}
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD}
       BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:?Set BACKEND_DB_PASSWORD}
     volumes:
       - ./deploy/sql:/scripts:ro
@@ -275,6 +277,27 @@ services:
       provision:
         condition: service_completed_successfully
     restart: unless-stopped
+
+  notification:
+    profiles: ["notification"]
+    build:
+      context: .
+      dockerfile: Backend/Services/Notification/Reservely.Notification.Worker/Dockerfile
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      Notification__Enabled: ${NOTIFICATION_ENABLED:-false}
+      Notification__ActivationUtc: ${NOTIFICATION_ACTIVATION_UTC:-}
+      Messaging__Uri: amqp://notification_reader:${NOTIFICATION_AMQP_PASSWORD}@rabbitmq/%2Freservely
+      ConnectionStrings__ReservelyDB: >-
+        Server=sqlserver,1433;Database=ReservelyDB;User Id=reservely_notification;
+        Password=${NOTIFICATION_DB_PASSWORD};Encrypt=True;TrustServerCertificate=True
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+      provision-rabbitmq:
+        condition: service_completed_successfully
+    stop_grace_period: 40s
+    restart: on-failure
 
   gateway:
     build:

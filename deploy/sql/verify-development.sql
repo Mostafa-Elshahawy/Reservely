@@ -55,5 +55,37 @@ END CATCH;
 IF HAS_PERMS_BY_NAME('inventory', 'SCHEMA', 'ALTER') = 1
     THROW 50011, 'Backend has Inventory migration access.', 1;
 REVERT;
-DROP TABLE inventory.PermissionProbe, reservation.PermissionProbe, auth.PermissionProbe;
+EXECUTE AS USER = 'reservely_notification';
+CREATE TABLE notification.PermissionProbe (Id int);
+INSERT INTO notification.PermissionProbe VALUES (1);
+UPDATE notification.PermissionProbe SET Id = 2 WHERE Id = 1;
+REVERT;
+
+-- Check effective permissions in both directions, including role membership.
+DECLARE @principal sysname, @other sysname;
+DECLARE schema_checks CURSOR LOCAL FAST_FORWARD FOR
+    SELECT principal, other_schema FROM (VALUES
+        ('reservely_auth', 'notification'),
+        ('reservely_backend', 'notification'),
+        ('reservely_inventory', 'notification'),
+        ('reservely_notification', 'auth'),
+        ('reservely_notification', 'reservation'),
+        ('reservely_notification', 'inventory')
+    ) AS pairs(principal, other_schema);
+OPEN schema_checks;
+FETCH NEXT FROM schema_checks INTO @principal, @other;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    EXECUTE AS USER = @principal;
+    IF HAS_PERMS_BY_NAME(@other, 'SCHEMA', 'ALTER') = 1 OR EXISTS (
+        SELECT 1 FROM (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('REFERENCES')) AS rights(permission_name)
+        WHERE HAS_PERMS_BY_NAME(@other + '.PermissionProbe', 'OBJECT', permission_name) = 1
+    )
+        THROW 50013, 'Notification schema isolation failed.', 1;
+    REVERT;
+    FETCH NEXT FROM schema_checks INTO @principal, @other;
+END;
+CLOSE schema_checks;
+DEALLOCATE schema_checks;
+DROP TABLE inventory.PermissionProbe, reservation.PermissionProbe, auth.PermissionProbe, notification.PermissionProbe;
 GO

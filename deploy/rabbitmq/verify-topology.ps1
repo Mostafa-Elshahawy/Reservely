@@ -72,18 +72,20 @@ function Assert-BrokerTopology {
         if (!$policy -or $actual.policy -cne $policy.name) { throw "Missing policy on $name." }
         Assert-BrokerFields $actual.effective_policy_definition $policy.definition "$name policy"
     }
+    $readers = @{}
     if ($env:SEARCH_AMQP_PASSWORD -or $env:SEARCH_QUARANTINE_PASSWORD) {
-        $readers = @{
-            search_reader = '^search\.flights\.v1$'
-            search_quarantine = '^search\.flights\.v1\.dead$'
-        }
-        foreach ($user in $readers.Keys) {
-            $grant = Get-BrokerResource "permissions/$encoded/$user"
-            $identity = Get-BrokerResource "users/$user"
-            if ($grant.configure -cne '^$' -or $grant.read -cne $readers[$user] -or
-                $grant.write -cne '^$' -or $identity.tags.Count -ne 0) {
-                throw "Unexpected Search permissions for $user."
-            }
+        $readers.search_reader = '^search\.flights\.v1$'
+        $readers.search_quarantine = '^search\.flights\.v1\.dead$'
+    }
+    if ($env:NOTIFICATION_AMQP_PASSWORD) {
+        $readers.notification_reader = '^notification\.reservations\.v1$'
+    }
+    foreach ($user in $readers.Keys) {
+        $grant = Get-BrokerResource "permissions/$encoded/$user"
+        $identity = Get-BrokerResource "users/$user"
+        if ($grant.configure -cne '^$' -or $grant.read -cne $readers[$user] -or
+            $grant.write -cne '^$' -or $identity.tags.Count -ne 0) {
+            throw "Unexpected reader permissions for $user."
         }
     }
     foreach ($user in 'inventory_publisher','reservation_publisher') {
@@ -98,7 +100,7 @@ function Assert-BrokerTopology {
 for ($attempt = 1; $attempt -le 15; $attempt++) {
     try {
         Assert-BrokerTopology
-        Write-Output 'Verified exchanges, bindings, quorum queues, effective policies and publisher grants.'
+        Write-Output 'Verified exchanges, bindings, quorum queues, effective policies and service grants.'
         break
     }
     catch {
