@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using Reservely.Contracts;
 using Reservely.Messaging;
 using Reservely.Notification.Worker.Delivery;
@@ -14,6 +15,22 @@ public sealed class NotificationInbox(DeliveryStore store, DeliveryProcessor pro
     public async Task<InboxResult> ApplyOnceAsync(string consumer, EventEnvelope<JsonElement> message,
         ReadOnlyMemory<byte> hash, CancellationToken ct)
     {
+        var start = Stopwatch.GetTimestamp();
+        try
+        {
+            var result = await ProcessAsync(consumer, message, hash, ct);
+            if (result != InboxResult.Conflict) NotificationMetrics.Count("ack_decision");
+            return result;
+        }
+        finally
+        {
+            NotificationMetrics.Duration.Record(Stopwatch.GetElapsedTime(start).TotalSeconds);
+        }
+    }
+
+    private async Task<InboxResult> ProcessAsync(string consumer, EventEnvelope<JsonElement> message,
+        ReadOnlyMemory<byte> hash, CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         var notice = ReservationNotice.Parse(consumer, message);
         try
@@ -24,8 +41,10 @@ public sealed class NotificationInbox(DeliveryStore store, DeliveryProcessor pro
                 case Disposition.Conflict:
                     return InboxResult.Conflict;
                 case Disposition.Simulated:
+                    NotificationMetrics.Count("duplicate");
                     return InboxResult.Duplicate;
                 case Disposition.Suppressed:
+                    NotificationMetrics.Count("suppressed");
                     return InboxResult.Applied;
                 case Disposition.Eligible:
                     var result = await processor.ProcessAsync(registration.DeliveryId, ct);

@@ -37,6 +37,28 @@ public sealed class SubscriptionTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadOnlyDatabaseBlocksResubscriptionUntilWritesRecover()
+    {
+        await using var db = database.CreateDbContext();
+        using var worker = new NotificationWorker(database, transport, clock);
+        await worker.StartAsync(Ct);
+        await WaitForDelay(1);
+        Assert.Single(transport.Calls);
+
+        await db.Database.ExecuteSqlRawAsync("PRAGMA query_only = ON", Ct);
+        Assert.False(await db.Deliveries.AnyAsync(Ct));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await WaitForDelay(2);
+        Assert.Single(transport.Calls);
+
+        await db.Database.ExecuteSqlRawAsync("PRAGMA query_only = OFF", Ct);
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await WaitForDelay(4);
+        await worker.StopAsync(Ct);
+        Assert.Equal(2, transport.Calls.Count);
+    }
+
+    [Fact]
     public async Task MissingTableBlocksIntakeUntilRestoredAndShutdownCancelsSubscription()
     {
         await using var db = database.CreateDbContext();

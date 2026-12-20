@@ -18,6 +18,10 @@ public sealed class DeliveryProcessor(AttemptStore attempts, IEmailSender sender
                 var result = await DispatchAsync(claim, ct);
                 // Preserve the outcome even on shutdown. Failed writes leave the fenced claim for recovery.
                 decision = await attempts.FinishAsync(deliveryId, claim.Token, result, CancellationToken.None);
+                if (decision.State == DeliveryState.Rejected)
+                    NotificationMetrics.Count(result.Outcome == SendOutcome.Transient ? "exhausted" : "permanent");
+                if (decision.State == DeliveryState.Simulated)
+                    NotificationMetrics.Count("simulated");
             }
             else if (decision.WaitUntilUtc is { } until)
             {
@@ -28,6 +32,7 @@ public sealed class DeliveryProcessor(AttemptStore attempts, IEmailSender sender
             }
             else
             {
+                if (decision.State == DeliveryState.Suppressed) NotificationMetrics.Count("suppressed");
                 return decision.State switch
                 {
                     DeliveryState.Simulated => DeliveryDecision.Simulated,
@@ -59,6 +64,9 @@ public sealed class DeliveryProcessor(AttemptStore attempts, IEmailSender sender
                 token.ThrowIfCancellationRequested();
                 if (Expired()) return new SendResult(SendOutcome.Uncertain);
 
+                NotificationMetrics.Count("attempt");
+                if (claim.Ordinal > 1) NotificationMetrics.Count("retry");
+                if (Expired()) return new SendResult(SendOutcome.Uncertain);
                 var result = await sender.SendAsync(new EmailMessage(claim.DeliveryId, kind), token);
                 return Expired() ? new SendResult(SendOutcome.Uncertain) : result;
             }, token);

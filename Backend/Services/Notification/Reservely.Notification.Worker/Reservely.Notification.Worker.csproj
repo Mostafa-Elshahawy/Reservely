@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../BuildingBlocks/Reservely.Contracts/Reservely.Contracts.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/Reservely.Messaging/Reservely.Messaging.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />

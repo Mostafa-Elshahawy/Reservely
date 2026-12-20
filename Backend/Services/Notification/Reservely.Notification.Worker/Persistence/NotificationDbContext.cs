@@ -50,6 +50,29 @@ public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext
             x => x, x => x.HasValue ? DateTime.SpecifyKind(x.Value, DateTimeKind.Utc) : null);
     }
 
+    internal async Task CheckWritableAsync(CancellationToken ct)
+    {
+        // Exercise SELECT, INSERT and the actual mutable columns without creating deliveries.
+        const string probe = """
+            INSERT INTO [notification].[Deliveries] SELECT * FROM [notification].[Deliveries] WHERE 1=0;
+            INSERT INTO [notification].[Receipts] SELECT * FROM [notification].[Receipts] WHERE 1=0;
+            INSERT INTO [notification].[ReservationRevisions] SELECT * FROM [notification].[ReservationRevisions] WHERE 1=0;
+            INSERT INTO [notification].[Attempts] SELECT * FROM [notification].[Attempts] WHERE 1=0;
+            UPDATE [notification].[Deliveries] SET State=State, ReasonCode=ReasonCode, ClaimToken=ClaimToken,
+                ClaimExpiresUtc=ClaimExpiresUtc, NextAttemptUtc=NextAttemptUtc, ProviderReceipt=ProviderReceipt WHERE 1=0;
+            UPDATE [notification].[ReservationRevisions] SET HighestRevision=HighestRevision WHERE 1=0;
+            UPDATE [notification].[Attempts] SET FinishedUtc=FinishedUtc, Outcome=Outcome, ReasonCode=ReasonCode WHERE 1=0;
+            """;
+        const string checkDatabase = """
+            IF ISNULL(CONVERT(nvarchar(60), DATABASEPROPERTYEX(DB_NAME(), 'Updateability')), '') <> 'READ_WRITE'
+                THROW 51001, 'Notification database unavailable.', 1;
+            """;
+        var sql = Database.IsSqlServer() ? checkDatabase + "\n" + probe : probe.Replace("[notification].", "");
+        await using var transaction = await Database.BeginTransactionAsync(ct);
+        await Database.ExecuteSqlRawAsync(sql, ct);
+        await transaction.RollbackAsync(ct);
+    }
+
     internal Task LockReservationAsync(int reservationId, CancellationToken ct) =>
         LockAsync($"notification:reservation:{reservationId}", ct);
 

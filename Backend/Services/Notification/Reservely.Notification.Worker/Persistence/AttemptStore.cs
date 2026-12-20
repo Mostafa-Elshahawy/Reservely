@@ -63,6 +63,7 @@ public sealed class AttemptStore(IDbContextFactory<NotificationDbContext> factor
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (delivery.State == DeliveryState.Uncertain) NotificationMetrics.Count("uncertain");
         return new(delivery.State, claim, claim == null ? delivery.ClaimExpiresUtc ?? delivery.NextAttemptUtc : null);
     }
 
