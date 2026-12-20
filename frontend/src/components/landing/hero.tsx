@@ -30,10 +30,10 @@ export default function Hero() {
         </p>
         
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-          <button className="bg-white text-blue-900 px-8 py-4 rounded-full font-semibold text-lg hover:bg-blue-50 transition-all duration-300 transform hover:scale-105 shadow-xl">
-            <Search className="inline w-5 h-5 mr-2" />
+          <a href="#flight-search" className="bg-white text-blue-900 px-8 py-4 rounded-full font-semibold text-lg hover:bg-blue-50 transition-all duration-300 transform hover:scale-105 shadow-xl">
+            <Search className="inline w-5 h-5 me-2" />
             {dictionary.landingPage.hero.searchButton}
-          </button>
+          </a>
           
           <button className="border-2 border-white text-white px-8 py-4 rounded-full font-semibold text-lg hover:bg-white hover:text-blue-900 transition-all duration-300 transform hover:scale-105">
             {dictionary.landingPage.hero.learnMore}

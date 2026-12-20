@@ -110,6 +110,24 @@ public class QueryMappingTests
         Assert.Equal("9999999999999999.99", Assert.Single(flight.Cabins).UnitPrice);
     }
 
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(33, false)]
+    public async Task Next_page_requires_a_complete_window_within_the_cap(int number, bool hasNext)
+    {
+        var response = JsonNode.Parse(Reply("2026-12-15T06:00:00Z", 1, 2, 10000))!;
+        var hits = response["hits"]!["hits"]!.AsArray();
+        for (var id = 2; id <= 31; id++)
+        {
+            var hit = hits[0]!.DeepClone();
+            hit["_source"]!["id"] = id;
+            hits.Add(hit);
+        }
+        var index = Index(new(response.ToJsonString()));
+        var page = await index.SearchAsync(Head, Query with { Page = number, PageSize = 30 }, Now, Token);
+        Assert.Equal(hasNext, page.HasNext);
+    }
+
     [Fact]
     public async Task Two_airports_share_one_localized_bucket_with_prefix_reapplied()
     {

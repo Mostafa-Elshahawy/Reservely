@@ -48,7 +48,7 @@ public sealed class ElasticsearchFlightIndex(ElasticsearchClient client) : IFlig
             if (hits.Length > query.PageSize + 1 || hits.Select(h => h.FlightId).Distinct().Count() != hits.Length)
                 throw new InvalidDataException("Invalid flight page.");
             return new FlightPage(hits.Take(query.PageSize).ToArray(), query.Page, query.PageSize,
-                hits.Length > query.PageSize && query.Page * query.PageSize < 1000, head.ProjectionAsOfUtc, false);
+                hits.Length > query.PageSize && (query.Page + 1) * query.PageSize <= 1000, head.ProjectionAsOfUtc, false);
         }, ct);
 
     public Task<CityHit[]> SuggestAsync(CityQuery query, CancellationToken ct) =>
