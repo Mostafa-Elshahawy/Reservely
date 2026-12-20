@@ -23,3 +23,9 @@ Set `NOTIFICATION_ENABLED=true` and start the `notification` profile. Outside Co
 Send SIGTERM and allow the 40-second Compose grace period for shutdown. Unsettled deliveries return to RabbitMQ. To roll back, stop all replicas, disable consumption and preserve the cutoff, SQL history, queues and volumes. Continue monitoring backlog and disk. Resume with a compatible image only after restoring dependencies and verifying grants.
 
 For a dead letter, have an authorized operator inspect the original ID in `notification.reservations.v1.dead`, correlate receipts, deliveries and attempts, and review the reason code and any sender receipt privately. Never log payloads or secrets. Treat uncertain outcomes as potentially accepted unless definitive evidence resolves them. Require separate recovery approval before any manual replay. Never purge, automatically redrive, clear terminal state or reset the four-call budget. Replay retains the original ID and bytes and cannot reopen a terminal delivery.
+
+## CI verification
+
+The Notification job runs seven serial cases with disposable loopback SQL Server and RabbitMQ. It provisions and checks grants, migrates the schemas and starts in-process workers with a scripted sender. Only the test harness uses the Reservation publisher and provisioning identity to publish and inspect quarantine. Workers retain their restricted reader credentials.
+
+Local runs discover and skip these cases. The job requires exactly one passing result per case, including recovery from SQL loss, both crash windows and a confirmed booking whose notification fails. A passing run covers simulated delivery only. It leaves live email and Reservation dispatch disabled.

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../Services/Notification/Reservely.Notification.Worker/Reservely.Notification.Worker.csproj" />
+    <ProjectReference Include="../../Services/Reservation/Reservely.Reservation.Infrastructure/Reservely.Reservation.Infrastructure.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
