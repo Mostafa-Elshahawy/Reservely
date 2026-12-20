@@ -8,6 +8,9 @@ Redis is disposable. Preserve the Elasticsearch volume. No Search role needs SQL
 
 ## First deployment
 
+Use the [release and rebuild checklist](rebuild.md) for migration queries, dispatch
+checks, evidence, coordinated cutover and rollback. Keep Reservation dispatch unchanged.
+
 1. Replace the placeholders in the private root .env. Generate independent random
    hex passwords. Set SEARCH_KEYS_DIR to an empty absolute directory outside the
    checkout accessible only to the operator. Keep dispatch disabled during provisioning.
@@ -25,15 +28,16 @@ Redis is disposable. Preserve the Elasticsearch volume. No Search role needs SQL
    dead letters and publish failures. Check each quorum queue against its
    100,000-message and 512 MiB limits. Overflow rejects publishes. Include the
    unconsumed Notification queue in capacity checks. Keep Reservation dispatch unchanged.
-4. Apply Inventory messaging migrations and enable and monitor Inventory dispatch.
-   Start Inventory and the API. The API stays unready before bootstrap.
+4. Apply and verify Inventory messaging migrations. Start private Inventory with
+   monitored dispatch after verifying the topology. The API stays unready before bootstrap.
    Stop the projector everywhere, wait for in-flight work and verify zero consumers.
    Inspect and resolve unexpected dead letters before continuing. Freeze quarantine
    handling throughout the run. Never purge or redrive during rebuild.
 5. Run only search-rebuild once with the per-run override Search__PreflightVerified=true
    after the checks above. Require exit zero, inspect the active alias, readiness,
-   sample routes, delivery failures and lag. Resume one search-projector and verify
-   catch-up. The projector backs off while the alias is missing.
+   delivery failures and lag. Resume one search-projector and verify catch-up.
+   Start the read API and check readiness and sample routes before switching
+   Gateway, Inventory and the client together.
 
 ## CI and production
 
@@ -44,6 +48,12 @@ Inject only the corresponding SEARCH_API_KEY, SEARCH_PROJECTOR_KEY or SEARCH_REB
 as Search__ElasticApiKey in each host. Never upload the file. Pass SEARCH_AMQP_PASSWORD
 and SEARCH_QUARANTINE_PASSWORD to both broker provisioning and verification.
 Omit both for isolated Stage 6 jobs.
+
+When using scoped Redis ACLs, restrict cache keys to `search:v1:*` and allow
+`GET`, `SET`, `SETEX` and `PSETEX` alongside connection setup. The disposable CI job
+temporarily revokes those four data commands from its own user to exercise
+cache failure and recovery. It also applies a read block to a freshly built
+flight index. Never point these tests at a shared deployment.
 
 The supplied Compose configuration is development only. In production use private
 networks and trusted certificates for Elasticsearch HTTPS and node transport, Redis

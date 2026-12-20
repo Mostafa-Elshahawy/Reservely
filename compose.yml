@@ -111,6 +111,7 @@ services:
     restart: unless-stopped
 
   search-projector:
+    stop_grace_period: 60s
     image: reservely-search:local
     build:
       context: .
@@ -132,6 +133,7 @@ services:
     restart: unless-stopped
 
   search-rebuild:
+    stop_grace_period: 60s
     profiles: ["maintenance"]
     image: reservely-search:local
     build:

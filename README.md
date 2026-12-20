@@ -7,22 +7,31 @@ A flight reservation system for online booking and managing flight and reservati
 - .NET 10
 - YARP
 - RabbitMQ
+- Elasticsearch 9.6.1 and Redis 8.12.2 (StackExchange.Redis 3.5.0)
 - Next.js  
 - SQL Server  
 - Docker  
+
+## Passenger flight search
+
+Select departure and arrival cities on the English or Arabic site. Each city covers all its airports in the selected country. YARP exposes anonymous GET requests to `/api/search/cities?q=ca&lang=en` and `/api/search/flights?from={id}&to={id}&date={yyyy-MM-dd}&passengers=2`. Use IDs from suggestions and UTC dates. The flight query accepts 1–9 passengers, cabin, price bounds, sort and paging. These routes replace `/api/flight/searchAvailability`.
+
+Search reads Elasticsearch and caches flight pages in Redis for at most 30 seconds. Fare selection only previews the total. Reservation checks the current price and seats with Inventory at booking. See [private Search setup](deploy/search/README.md) and the [rebuild and release checklist](deploy/search/rebuild.md) before switching routes.
+
+The Search CI job uses disposable Elasticsearch, Redis and RabbitMQ. Local runs skip the eight infrastructure cases. CI runs them explicitly and requires a passing result for each. The frontend job also runs Chromium with Playwright 1.66.0.
 
 ## Reliable events
 
 Inventory and Reservation record events in their own SQL schemas in the same transaction as each business change. Private HTTP still handles synchronous booking commands. See [RabbitMQ setup and recovery](deploy/rabbitmq/README.md) before enabling dispatch.
 
-**Stage 6 upgrade.** Back up the database, pause old writers and apply the two additive ReliableMessaging migrations. Existing flights start at revision zero. Existing completed reservations do not produce historical events. Deploy both owners with capture enabled and dispatch disabled. Replace the new broker settings in the ignored environment file before starting the development stack. Verify the private queues, grants and capacity before enabling each publisher. There are no live Search or Notification subscribers yet. Pending events and inbox history require storage monitoring.
+**Stage 6 upgrade.** Back up the database, pause old writers and apply the two additive ReliableMessaging migrations. Existing flights start at revision zero. Existing completed reservations do not produce historical events. Deploy both owners with capture enabled and dispatch disabled. Replace the new broker settings in the ignored environment file before starting the development stack. For Stage 7, verify private queues, grants and capacity before enabling Inventory dispatch. Leave Reservation dispatch unchanged. Notification remains unconsumed. Monitor pending events and inbox storage.
 
 | Producer | Facts | Durable destination |
 |---|---|---|
 | Inventory | FlightPublishedV1, FlightUpdatedV1, FlightStatusChangedV1, InventoryChangedV1 | `search.flights.v1` |
 | Reservation | ReservationConfirmedV1, ReservationCancelledV1 | `notification.reservations.v1` |
 
-Delivery is at least once. Retries preserve the original bytes and message ID. Consumers commit their SQL effect and inbox key together before acknowledgement. A private flight export with `includeDeleted=true` includes revisioned tombstones for future index rebuilds. The public API stays unchanged.
+Delivery is at least once. Retries preserve the original bytes and message ID. SQL consumers commit their effect and inbox key together before acknowledgement. Search uses revision checks in Elasticsearch. A private flight export with `includeDeleted=true` includes revisioned tombstones for index rebuilds.
 
 Local tests use controlled transports and SQLite. The Messaging CI job uses isolated SQL Server and RabbitMQ instances to verify outage recovery, duplicate deliveries, lease takeover, routing failures, backpressure, dead letters and manual redrive.
 
@@ -41,7 +50,7 @@ Local tests use controlled transports and SQLite. The Messaging CI job uses isol
 
 ### Run the complete application with Compose
 
-The [development stack](compose.yml) runs SQL Server, a one-shot database provisioner, Auth, Flight & Inventory, Reservation, YARP and Next.js. Only YARP publishes an API port. If upgrading an existing environment, follow the cutover steps below first.
+The [development stack](compose.yml) runs SQL Server, provisioners, Auth, Flight & Inventory, Reservation, Search, RabbitMQ, Elasticsearch, Redis, YARP and Next.js. Only YARP publishes an API port. If upgrading an existing environment, follow the cutover steps below first.
 
 Copy the environment file and generate a fresh RSA pair with OpenSSL in a private directory outside the repository. Use a new directory for each environment.
 
@@ -61,9 +70,7 @@ Set `INVENTORY_DB_PASSWORD` and generate two independent credentials with `opens
 
 For rollback, pause writes, drain work with Stage 5 and stop Reservation. Check the same database with `SELECT COUNT(*) FROM reservation.BookingOperations WHERE Status = 0`. Restart the old API, Gateway and client together only if that count is zero. If the query fails or pending work remains, leave the old writer off and resolve the operations with Stage 5. Never run both generations together or overwrite accepted bookings with a stale backup. Pre-Stage 4 databases still require the earlier schema split before upgrading.
 
-```powershell
-docker compose up --build
-```
+Complete [Search provisioning and bootstrap](deploy/search/README.md#first-deployment) before bringing up the full development stack. Load the ignored root environment file and then the generated private Search key file for subsequent Compose operations.
 
 Open the frontend at `http://localhost:3000`. YARP serves the API at `http://localhost:5000`, including `/health/live`, `/health/ready`, `/.well-known/openid-configuration` and `/.well-known/jwks.json`. SQL Server listens on `localhost,1434`. The `sql_data` volume preserves development data. Auth, Inventory and Reservation wait for successful provisioning. Gateway readiness checks all three hosts and its validation keys.
 

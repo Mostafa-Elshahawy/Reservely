@@ -52,6 +52,7 @@ public sealed class StubUpstream : IAsyncDisposable
     }
 
     public string? CreatedLocationPath { get; set; }
+    public string? GetLocationPath { get; set; }
 
     public bool AddWildcardCorsHeader { get; set; }
 
@@ -101,6 +102,9 @@ public sealed class StubUpstream : IAsyncDisposable
                 context.Response.Headers.AccessControlAllowCredentials = "true";
                 context.Response.Headers.AccessControlExposeHeaders = "X-Upstream";
             }
+
+            if (upstream.GetLocationPath is not null && HttpMethods.IsGet(context.Request.Method))
+                context.Response.Headers.Location = new Uri(upstream.BaseAddress, upstream.GetLocationPath).ToString();
 
             if (upstream.CreatedLocationPath is not null &&
                 HttpMethods.IsPost(context.Request.Method))

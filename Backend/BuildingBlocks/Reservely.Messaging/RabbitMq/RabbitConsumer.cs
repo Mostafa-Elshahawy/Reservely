@@ -34,14 +34,19 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
     }
 
     public async Task SubscribeAsync(string queue, CancellationToken ct, Action? ready = null, Action? acknowledged = null,
-        Action? failed = null)
+        Action? failed = null, bool drainOnCancel = false)
     {
         await using var connection = await RabbitConnection.Factory(options).CreateConnectionAsync(ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
-        await channel.BasicQosAsync(0, 8, global: false, ct);
+        await channel.BasicQosAsync(0, drainOnCancel ? (ushort)1 : (ushort)8, global: false, ct);
         var subscription = new AsyncEventingBasicConsumer(channel);
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        subscription.ShutdownAsync += (_, _) => { ended.TrySetResult(); return Task.CompletedTask; };
+        subscription.ShutdownAsync += (_, _) =>
+        {
+            if (drainOnCancel && !ended.Task.IsCompleted) failed?.Invoke();
+            ended.TrySetResult();
+            return Task.CompletedTask;
+        };
         subscription.UnregisteredAsync += (_, _) => { ended.TrySetResult(); return Task.CompletedTask; };
         channel.CallbackExceptionAsync += (_, _) =>
         {
@@ -52,10 +57,11 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
         };
         using var active = new SemaphoreSlim(1);
         using var drain = new CancellationTokenSource();
-        var work = ready == null ? ct : drain.Token;
+        var work = ready == null && !drainOnCancel ? ct : drain.Token;
+        bool Stopped() => (drainOnCancel ? work : ct).IsCancellationRequested || ended.Task.IsCompleted;
         subscription.ReceivedAsync += async (_, delivery) =>
         {
-            if (ct.IsCancellationRequested || ended.Task.IsCompleted) return;
+            if (Stopped()) return;
             await active.WaitAsync(CancellationToken.None);
             try { await HandleAsync(delivery); }
             finally { active.Release(); }
@@ -63,7 +69,7 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
 
         async Task HandleAsync(BasicDeliverEventArgs delivery)
         {
-            if (ct.IsCancellationRequested || ended.Task.IsCompleted) return;
+            if (Stopped()) return;
             var headers = Headers(delivery.BasicProperties);
             var decision = DeliveryDecision.RejectToDeadLetter;
             if (headers != null)
@@ -88,13 +94,28 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
             else
                 ended.TrySetResult();
         }
-        await channel.BasicConsumeAsync(queue, autoAck: false, subscription, ct);
+        var tag = await channel.BasicConsumeAsync(queue, autoAck: false, subscription, ct);
         ready?.Invoke();
         try { await ended.Task.WaitAsync(ct); }
+        catch (OperationCanceledException) when (drainOnCancel && ct.IsCancellationRequested)
+        {
+            // Passive queue counts exclude deliveries already buffered by the client.
+            // The serial dispatcher raises UnregisteredAsync after those callbacks.
+            drain.CancelAfter(TimeSpan.FromSeconds(20));
+            try
+            {
+                await channel.BasicCancelAsync(tag, cancellationToken: drain.Token);
+                await ended.Task.WaitAsync(drain.Token);
+            }
+            catch (OperationCanceledException ex)
+            {
+                throw new IOException("Could not confirm consumer drain.", ex);
+            }
+        }
         finally
         {
             ended.TrySetResult();
-            drain.CancelAfter(TimeSpan.FromSeconds(20));
+            if (!drain.IsCancellationRequested) drain.CancelAfter(TimeSpan.FromSeconds(20));
             await active.WaitAsync(CancellationToken.None);
             active.Release();
         }

@@ -28,6 +28,8 @@ builder.Services.AddSingleton<RedisSearchCache>();
 if (role == SearchRole.Api) builder.Services.AddSingleton<SearchReader>();
 if (role is SearchRole.Projector or SearchRole.Rebuild)
 {
+    // Allow the consumer to drain and release Elasticsearch ownership before process exit.
+    builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(45));
     var source = new BrokerOptions(builder.Configuration["Messaging:Uri"], allowInsecure);
     builder.Services.AddSingleton(source);
     builder.Services.AddSingleton<ProjectionStore>();

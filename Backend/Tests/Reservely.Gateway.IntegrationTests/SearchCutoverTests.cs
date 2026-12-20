@@ -34,6 +34,20 @@ public sealed class SearchCutoverTests
     }
 
     [Fact]
+    public async Task SearchLocationDoesNotExposePrivateHost()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var backend = await StubUpstream.StartAsync(ct);
+        await using var search = await StubUpstream.StartAsync(ct);
+        search.GetLocationPath = "/api/search/cities?q=ca&lang=en";
+        await using var gateway = new ReservelyGatewayFactory(backend.BaseAddress, search: search.BaseAddress);
+        using var client = gateway.CreateClient();
+        using var response = await client.GetAsync(search.GetLocationPath, ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(search.GetLocationPath, response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
     public async Task PrivateAndRetiredPathsAndWrongMethodsStayLocal()
     {
         var ct = TestContext.Current.CancellationToken;

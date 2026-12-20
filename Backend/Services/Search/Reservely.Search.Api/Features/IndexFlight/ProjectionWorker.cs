@@ -32,7 +32,7 @@ public sealed class ProjectionSubscription(ProjectionTargets targets, RabbitCons
                 try
                 {
                     await consumer.SubscribeAsync(FlightInbox.Queue, ct, ready,
-                        failed: () => Interlocked.Increment(ref failures));
+                        failed: () => Interlocked.Increment(ref failures), drainOnCancel: true);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
                 if (!ct.IsCancellationRequested || Volatile.Read(ref failures) != 0)

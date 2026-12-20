@@ -25,6 +25,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <ProjectReference Include="../../Services/Inventory/Reservely.Inventory.Api/Reservely.Inventory.Api.csproj" />
+    <ProjectReference Include="../../Services/Search/Reservely.Search.Api/Reservely.Search.Api.csproj" />
+    <Compile Include="../Reservely.Search.IntegrationTests/Infrastructure/SearchClusterFixture.cs" Link="Infrastructure/SearchClusterFixture.cs" />
     <ProjectReference Include="../../Services/Reservation/Reservely.Reservation.Api/Reservely.Reservation.Api.csproj" />
     <ProjectReference Include="../../Services/Auth/Reservely.Auth.Api/Reservely.Auth.Api.csproj" />
     <Compile Include="../Reservely.Auth.IntegrationTests/AuthFactory.cs" Link="Infrastructure/AuthFactory.cs" />

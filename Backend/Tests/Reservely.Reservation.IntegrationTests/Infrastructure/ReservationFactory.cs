@@ -22,6 +22,8 @@ public sealed class ReservationFactory : WebApplicationFactory<Reservely.Reserva
     private readonly string key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     private WebApplicationFactory<Inventory.Api.Program> inventoryHost = null!;
     public HttpClient InventoryClient { get; private set; } = null!;
+    internal IServiceProvider InventoryServices => inventoryHost.Services;
+    internal string ExportKey { get; } = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
     private sealed class LostResponseHandler(ReservationFactory factory) : DelegatingHandler
     {
@@ -74,7 +76,7 @@ public sealed class ReservationFactory : WebApplicationFactory<Reservely.Reserva
             builder.UseUrls("http://127.0.0.1:0");
             builder.UseSetting("ConnectionStrings:Inventory", "Data Source=unused");
             builder.UseSetting("Internal:ReservationKey", key);
-            builder.UseSetting("Internal:ExportKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+            builder.UseSetting("Internal:ExportKey", ExportKey);
             builder.UseSetting("Jwt:AuthBaseAddress", (AuthAddress ?? _issuer!.BaseAddress).ToString());
             builder.UseSetting("Jwt:Issuer", AuthAddress == null ? "https://issuer.test" : "https://gateway.test");
             builder.UseSetting("Jwt:Audience", AuthAddress == null ? "test" : "reservely-test");
