@@ -8,6 +8,13 @@ namespace Reservely.Messaging.IntegrationTests;
 
 public class ConsumerTests
 {
+    [Theory]
+    [InlineData(false, null, 8)]
+    [InlineData(true, null, 1)]
+    [InlineData(false, (ushort)1, 1)]
+    public void PrefetchPreservesDefaultAndSearchDrain(bool drain, ushort? requested, ushort expected) =>
+        Assert.Equal(expected, RabbitMq.RabbitConsumer.ResolvePrefetch(drain, requested));
+
     private sealed class UnavailableInbox : IInboxTransaction
     {
         public int Attempts;
