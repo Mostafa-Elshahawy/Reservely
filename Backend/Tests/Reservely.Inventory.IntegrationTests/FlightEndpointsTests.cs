@@ -11,6 +11,14 @@ public sealed class FlightEndpointsTests(FlightFixture factory)
     : IClassFixture<FlightFixture>, IAsyncLifetime
 {
     [Fact]
+    public async Task RetiredAvailabilityReturnsNotFound()
+    {
+        using var client = factory.NewInventoryClient();
+        using var response = await client.GetAsync("/api/flight/searchAvailability", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task CreateFlight_AnonymousRequest_ReturnsUnauthorized()
     {
         using var client = factory.NewInventoryClient();

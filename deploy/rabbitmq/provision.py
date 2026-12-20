@@ -13,9 +13,16 @@ admin = os.environ["RABBITMQ_DEFAULT_USER"]
 password = os.environ["RABBITMQ_DEFAULT_PASS"]
 publishers = {owner.lower() + "_publisher": os.environ[owner + "_AMQP_PASSWORD"]
               for owner in ("INVENTORY", "RESERVATION")}
-if (admin in publishers or admin == "guest" or not admin or not vhost or
-        len({password, *publishers.values()}) != 3 or
-        any(not value or value.startswith("replace") for value in [admin, password, *publishers.values()])):
+readers = {}
+if "SEARCH_AMQP_PASSWORD" in os.environ or "SEARCH_QUARANTINE_PASSWORD" in os.environ:
+    readers = {
+        "search_reader": (os.getenv("SEARCH_AMQP_PASSWORD"), r"^search\.flights\.v1$"),
+        "search_quarantine": (os.getenv("SEARCH_QUARANTINE_PASSWORD"), r"^search\.flights\.v1\.dead$"),
+    }
+secrets = [password, *publishers.values(), *(entry[0] for entry in readers.values())]
+if (admin in {"search_reader", "search_quarantine"} or admin in publishers or admin == "guest" or not admin or not vhost or
+        len(set(secrets)) != len(secrets) or
+        any(not value or value.startswith("replace") for value in [admin, *secrets])):
     sys.exit("Choose a provisioning identity and distinct, non-placeholder secrets.")
 if endpoint.scheme == "https":
     client = HTTPSConnection
@@ -52,4 +59,7 @@ request("PUT", permissions + quote(admin, safe=""), {"configure": ".*", "read": 
 for user, secret in publishers.items():
     request("PUT", "users/" + user, {"password": secret, "tags": ""})
     request("PUT", permissions + user, {"configure": "^$", "read": "^$", "write": r"^reservely\.events$"})
+for user, (secret, pattern) in readers.items():
+    request("PUT", "users/" + user, {"password": secret, "tags": ""})
+    request("PUT", permissions + user, {"configure": "^$", "read": pattern, "write": "^$"})
 print("Provisioned the RabbitMQ vhost, topology and publisher grants.")

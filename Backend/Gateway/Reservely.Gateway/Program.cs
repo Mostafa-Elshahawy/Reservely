@@ -10,6 +10,7 @@ using Reservely.Gateway.RateLimiting;
 using Reservely.Gateway.Responses;
 using Reservely.Gateway.Transforms;
 using Reservely.Security;
+using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Transforms;
 
 namespace Reservely.Gateway;
@@ -31,16 +32,17 @@ public class Program
             options.AddPolicy("User", policy => policy.RequireRole("User"));
         });
         var authBaseAddress = new Uri(builder.Configuration["Jwt:AuthBaseAddress"]!);
+        var searchAddress = new Uri(builder.Configuration["Gateway:SearchBaseAddress"]!);
         var inventoryAddress = new Uri(builder.Configuration["Gateway:InventoryBaseAddress"]!);
         var development = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
-        foreach (var address in new[] { gatewayOptions.ReservationBaseAddress, authBaseAddress, inventoryAddress })
+        foreach (var address in new[] { gatewayOptions.ReservationBaseAddress, authBaseAddress, inventoryAddress, searchAddress })
         {
             if (!address.IsAbsoluteUri || address.PathAndQuery != "/" || address.UserInfo != "" || address.Fragment != "")
                 throw new InvalidOperationException("Gateway upstreams must be absolute origins.");
             if (!development && address.Scheme != Uri.UriSchemeHttps)
                 throw new InvalidOperationException("Production Gateway upstreams require HTTPS.");
         }
-        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.ReservationBaseAddress, authBaseAddress, inventoryAddress);
+        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.ReservationBaseAddress, authBaseAddress, inventoryAddress, searchAddress);
 
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -156,6 +158,11 @@ public class Program
                 transformBuilderContext.AddRequestTransform(context =>
                 {
                     context.ProxyRequest.Headers.Remove("X-Inventory-Key");
+                    if (transformBuilderContext.Route.ClusterId == GatewayRoutes.Search)
+                    {
+                        context.ProxyRequest.Headers.Remove("Authorization");
+                        context.ProxyRequest.Headers.Remove("Cookie");
+                    }
                     return ValueTask.CompletedTask;
                 });
                 transformBuilderContext.AddResponseTransform(
@@ -167,6 +174,7 @@ public class Program
                         {
                             GatewayRoutes.Auth => authBaseAddress,
                             GatewayRoutes.Inventory => inventoryAddress,
+                            GatewayRoutes.Search => searchAddress,
                             _ => gatewayOptions.ReservationBaseAddress
                         }));
             });
@@ -201,7 +209,20 @@ public class Program
         {
             Predicate = registration => registration.Tags.Contains("ready")
         }).AllowAnonymous();
-        app.MapReverseProxy();
+        app.MapReverseProxy(proxy =>
+        {
+            proxy.UseSessionAffinity();
+            proxy.UseLoadBalancing();
+            proxy.UsePassiveHealthChecks();
+            proxy.Use(async (context, next) =>
+            {
+                await next(context);
+                if (context.GetReverseProxyFeature().Route.Config.ClusterId == GatewayRoutes.Search &&
+                    context.GetForwarderErrorFeature() is not null &&
+                    !context.RequestAborted.IsCancellationRequested && !context.Response.HasStarted)
+                    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            });
+        });
 
         app.Run();
     }

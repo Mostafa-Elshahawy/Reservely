@@ -10,6 +10,7 @@ internal static class MessagingMetrics
     public static readonly Counter<long> Stale = Meter.CreateCounter<long>("outbox.stale");
     public static readonly Histogram<double> Latency = Meter.CreateHistogram<double>("outbox.confirm.duration", "s");
     public static readonly Counter<long> Duplicates = Meter.CreateCounter<long>("inbox.duplicates");
+    public static readonly Counter<long> DeadLetters = Meter.CreateCounter<long>("inbox.dead_letters");
     public static readonly Counter<long> Failures = Meter.CreateCounter<long>("inbox.failures");
     private static readonly Gauge<long> Pending = Meter.CreateGauge<long>("outbox.pending");
     private static readonly Gauge<double> Age = Meter.CreateGauge<double>("outbox.oldest.age", "s");

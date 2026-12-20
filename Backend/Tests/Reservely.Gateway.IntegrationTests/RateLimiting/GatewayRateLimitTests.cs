@@ -19,15 +19,17 @@ public sealed class GatewayRateLimitTests
         using var client = factory.CreateClient();
 
         using var first = await client.GetAsync(
-            "/api/flight/searchAvailability",
+            "/api/search/flights",
             cancellationToken);
         using var second = await client.GetAsync(
-            "/api/flight/searchAvailability",
+            "/api/search/flights",
             cancellationToken);
         using var rejected = await client.GetAsync(
-            "/api/flight/searchAvailability",
+            "/api/search/flights",
             cancellationToken);
 
+        using var rejectedCity = await client.GetAsync("/api/search/cities", cancellationToken);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejectedCity.StatusCode);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
@@ -70,11 +72,11 @@ public sealed class GatewayRateLimitTests
         using var client = factory.CreateClient();
 
         using var accepted = await client.GetAsync(
-            "/api/flight/searchAvailability",
+            "/api/search/flights",
             cancellationToken);
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
-            "/api/flight/searchAvailability");
+            "/api/search/flights");
         request.Headers.Accept.ParseAdd("text/plain");
 
         using var rejected = await client.SendAsync(request, cancellationToken);

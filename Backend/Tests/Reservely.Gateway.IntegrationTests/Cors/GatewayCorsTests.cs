@@ -39,11 +39,11 @@ public sealed class GatewayCorsTests
         using var client = factory.CreateClient();
 
         using var accepted = await client.GetAsync(
-            "/api/flight/searchAvailability",
+            "/api/search/cities",
             cancellationToken);
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
-            "/api/flight/searchAvailability");
+            "/api/search/cities");
         request.Headers.Add("Origin", FrontendOrigin);
 
         using var rejected = await client.SendAsync(request, cancellationToken);

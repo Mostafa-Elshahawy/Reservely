@@ -6,12 +6,13 @@ namespace Reservely.Gateway.Configuration;
 public static class GatewayRoutes
 {
     public const string Inventory = "inventory";
+    public const string Search = "search";
     public const string Auth = "auth";
     private const string Reservation = "reservation";
 
     public static (
         IReadOnlyList<RouteConfig> Routes,
-        IReadOnlyList<ClusterConfig> Clusters) Create(Uri reservationBaseAddress, Uri authBaseAddress, Uri inventoryBaseAddress)
+        IReadOnlyList<ClusterConfig> Clusters) Create(Uri reservationBaseAddress, Uri authBaseAddress, Uri inventoryBaseAddress, Uri searchBaseAddress)
     {
         const string user = "/api/reservations";
         List<RouteConfig> routes =
@@ -24,7 +25,8 @@ public static class GatewayRoutes
             Route(Auth, "DELETE", "/api/users/unassignRole", "Admin"),
             Route(Inventory, "GET", "/api/flight/all"),
             Route(Inventory, "GET", "/api/flight/get/{id}"),
-            Route(Inventory, "GET", "/api/flight/searchAvailability", limiter: GatewayRateLimitPolicies.PublicSearch),
+            Route(Search, "GET", "/api/search/cities", limiter: GatewayRateLimitPolicies.PublicSearch),
+            Route(Search, "GET", "/api/search/flights", limiter: GatewayRateLimitPolicies.PublicSearch),
             Route(Inventory, "POST", "/api/flight/create", "Admin"),
             Route(Inventory, "PATCH", "/api/flight/update/{id}", "Admin"),
             Route(Inventory, "DELETE", "/api/flight/delete/{id}", "Admin"),
@@ -38,7 +40,8 @@ public static class GatewayRoutes
         foreach (var action in new[] { "register", "login", "refresh", "logout", "revoke" })
             routes.Add(Route(Auth, "POST", "/api/auth/" + action, limiter: GatewayRateLimitPolicies.Session));
 
-        return (routes, [Cluster(Reservation, reservationBaseAddress), Cluster(Auth, authBaseAddress), Cluster(Inventory, inventoryBaseAddress)]);
+        return (routes, [Cluster(Reservation, reservationBaseAddress), Cluster(Auth, authBaseAddress), Cluster(Inventory, inventoryBaseAddress),
+            Cluster(Search, searchBaseAddress)]);
     }
 
     private static RouteConfig Route(string cluster, string method, string path,
