@@ -1,0 +1,61 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "kind": { "type": "keyword" },
+      "snapshotHash": { "type": "keyword" },
+      "status": { "type": "keyword" },
+      "airline": { "type": "keyword" },
+      "flightNumber": { "type": "keyword" },
+      "departureAirport": { "type": "keyword" },
+      "arrivalAirport": { "type": "keyword" },
+      "id": { "type": "long" },
+      "revision": { "type": "long" },
+      "isDeleted": { "type": "boolean" },
+      "route": {
+        "properties": {
+          "from": { "type": "keyword" },
+          "to": { "type": "keyword" },
+          "date": { "type": "date" }
+        }
+      },
+      "previousRoute": {
+        "properties": {
+          "from": { "type": "keyword" },
+          "to": { "type": "keyword" },
+          "date": { "type": "date" }
+        }
+      },
+      "departureUtc": { "type": "date" },
+      "departureUtcTicks": { "type": "long" },
+      "arrivalUtc": { "type": "date" },
+      "appliedAtUtc": { "type": "date" },
+      "projectionAsOfUtc": { "type": "date" },
+      "cabins": {
+        "type": "nested",
+        "properties": {
+          "classType": { "type": "integer" },
+          "availableSeats": { "type": "integer" },
+          "priceMinor": { "type": "long" }
+        }
+      },
+      "places": {
+        "type": "nested",
+        "properties": {
+          "id": { "type": "keyword" },
+          "city": { "type": "keyword" },
+          "country": { "type": "keyword" },
+          "arabicCity": { "type": "keyword" },
+          "arabicCountry": { "type": "keyword" },
+          "prefixes": { "type": "keyword" },
+          "sortAr": { "type": "keyword" },
+          "sortEn": { "type": "keyword" }
+        }
+      }
+    }
+  }
+}

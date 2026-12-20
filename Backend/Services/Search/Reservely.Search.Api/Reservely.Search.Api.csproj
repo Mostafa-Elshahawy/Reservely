@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Content Remove="Infrastructure/FlightMapping.json" />
+    <EmbeddedResource Include="Infrastructure/FlightMapping.json" />
     <ProjectReference Include="../../../BuildingBlocks/Reservely.Contracts/Reservely.Contracts.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/Reservely.Messaging/Reservely.Messaging.csproj" />
   </ItemGroup>
