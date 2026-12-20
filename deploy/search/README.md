@@ -1,6 +1,6 @@
 # Private Search operations
 
-The development stack uses Elasticsearch 9.6.1, Redis 8.12.2 and StackExchange.Redis 3.5.0.
+The development stack uses Elasticsearch 9.6.0, Redis 8.12.2 and StackExchange.Redis 3.5.0.
 Only YARP calls http://search:8080. The API reads the alias and concrete flight indices.
 One projector writes physical indices and holds the ownership document. Rebuild alone
 can manage flight indices and aliases, count quarantine messages and call Inventory.

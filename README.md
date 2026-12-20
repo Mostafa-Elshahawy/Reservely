@@ -7,7 +7,7 @@ A flight reservation system for online booking and managing flight and reservati
 - .NET 10
 - YARP
 - RabbitMQ
-- Elasticsearch 9.6.1 and Redis 8.12.2 (StackExchange.Redis 3.5.0)
+- Elasticsearch 9.6.0 and Redis 8.12.2 (StackExchange.Redis 3.5.0)
 - Next.js  
 - SQL Server  
 - Docker  

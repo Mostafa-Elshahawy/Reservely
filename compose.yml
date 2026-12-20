@@ -35,7 +35,7 @@ services:
     restart: "on-failure:5"
 
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.1
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
     mem_limit: 2g
     cpus: 2
     environment:
