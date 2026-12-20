@@ -20,6 +20,11 @@ internal sealed class ManualClock : TimeProvider
         return timer;
     }
 
+    public DateTimeOffset? NextDueUtc
+    {
+        get { lock (timers) return timers.MinBy(timer => timer.Due)?.Due; }
+    }
+
     public void Advance(TimeSpan interval)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(interval.Ticks);
