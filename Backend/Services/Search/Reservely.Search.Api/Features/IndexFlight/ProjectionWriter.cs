@@ -57,6 +57,7 @@ public sealed class ProjectionWriter(ProjectionStore store, IProjectionInvalidat
         {
             for (int attempt = 0; attempt <= 5; attempt++)
             {
+                if (attempt > 0) SearchMetrics.Retries.Add(1);
                 var previous = await store.ReadAsync<FlightSearchDocument>(index, id, ct);
                 var old = previous?.Source;
                 if (old?.Revision > next.Revision) return new(InboxResult.Duplicate, old);

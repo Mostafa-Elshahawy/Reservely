@@ -10,4 +10,7 @@
     <ProjectReference Include="../../../BuildingBlocks/Reservely.Contracts/Reservely.Contracts.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/Reservely.Messaging/Reservely.Messaging.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="StackExchange.Redis" Version="3.5.0" />
+  </ItemGroup>
 </Project>

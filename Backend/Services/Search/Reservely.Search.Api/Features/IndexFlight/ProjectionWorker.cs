@@ -73,9 +73,3 @@ public sealed class ProjectionWorker(IFlightIndex index, IProjectionSubscription
         }
     }
 }
-
-internal sealed class NoCacheInvalidator : IProjectionInvalidator
-{
-    public Task InvalidateAsync(string generation, RouteDate? previous, RouteDate? current, CancellationToken ct)
-        => Task.CompletedTask;
-}
