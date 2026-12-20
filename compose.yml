@@ -84,7 +84,11 @@ services:
       SEARCH_REPLICAS: ${SEARCH_REPLICAS:-0}
     volumes:
       - ./deploy/search:/scripts:ro
-      - ${SEARCH_KEYS_DIR:?Set SEARCH_KEYS_DIR}:/keys
+      - type: bind
+        source: ${SEARCH_KEYS_DIR:?Set SEARCH_KEYS_DIR}
+        target: /keys
+        bind:
+          create_host_path: false
     command: ["sh", "/scripts/provision.sh"]
 
   search:
@@ -280,6 +284,7 @@ services:
       Jwt__AuthBaseAddress: http://auth:8080
       Jwt__Issuer: ${JWT_ISSUER:-http://localhost:5000}
       Jwt__Audience: Reservely
+      Gateway__SearchBaseAddress: http://search:8080
       Gateway__InventoryBaseAddress: http://inventory:8080
       Gateway__ReservationBaseAddress: http://reservation:8080
       Gateway__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:3000}

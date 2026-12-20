@@ -36,9 +36,10 @@ public sealed class AuthCutoverTests
         using var client = gateway.CreateClient();
         client.DefaultRequestHeaders.Add("X-Reservely-Request", "1");
 
-        foreach (var path in new[] { "/.well-known/openid-configuration", "/.well-known/jwks.json",
-                     "/api/flight/searchAvailability?departureCountry=Egypt&arrivalCountry=UK&departureCity=Cairo&arrivalCity=London" })
+        foreach (var path in new[] { "/.well-known/openid-configuration", "/.well-known/jwks.json" })
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path, ct)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/flight/searchAvailability", ct)).StatusCode);
 
         async Task<(string Id, string Cookie)> Register(string email)
         {

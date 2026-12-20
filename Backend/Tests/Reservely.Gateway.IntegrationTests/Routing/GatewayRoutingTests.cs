@@ -36,7 +36,8 @@ public sealed class GatewayRoutingTests
         using var client = gateway.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/flight/all", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/internal/inventory/holds", null, ct)).StatusCode);
-        Assert.Equal(1, inventory.RequestCount);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/flight/get/42", ct)).StatusCode);
+        Assert.Equal(2, inventory.RequestCount);
         Assert.Equal(0, backend.RequestCount);
     }
 

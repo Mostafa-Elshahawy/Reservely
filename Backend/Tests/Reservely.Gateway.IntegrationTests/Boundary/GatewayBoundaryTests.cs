@@ -30,7 +30,7 @@ public sealed class GatewayBoundaryTests
         await using var upstream = await StubUpstream.StartAsync(cancellationToken);
         await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
         using var client = factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/flight/all");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/search/cities");
         if (suppliedCorrelationId is not null)
         {
             request.Headers.Add(CorrelationHeader, suppliedCorrelationId);
@@ -61,7 +61,7 @@ public sealed class GatewayBoundaryTests
         await using var upstream = await StubUpstream.StartAsync(cancellationToken);
         await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
         using var client = factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/flight/all");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/search/cities");
         Assert.True(request.Headers.TryAddWithoutValidation(CorrelationHeader, invalidValues));
 
         using var response = await client.SendAsync(request, cancellationToken);

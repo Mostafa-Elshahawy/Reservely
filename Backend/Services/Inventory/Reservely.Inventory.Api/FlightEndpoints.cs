@@ -19,7 +19,6 @@ internal static class FlightEndpoints
     {
         var flights = app.MapGroup("/api/flight");
         flights.MapGet("/all", List);
-        flights.MapGet("/searchAvailability", Search);
         flights.MapGet("/get/{id:int}", async Task<IResult> (int id, InventoryDbContext db, CancellationToken ct) =>
             await Read(db).SingleOrDefaultAsync(f => f.Id == id, ct) is { } f ? Results.Ok(Document(f)) : Results.NotFound());
         flights.MapPost("/create", Create).RequireAuthorization("InventoryWrite");
@@ -68,20 +67,6 @@ internal static class FlightEndpoints
         var rows = await sorted.ThenBy(f => f.Id).Skip(skip).Take(pageSize).ToListAsync(ct);
         return Results.Ok(new { items = rows.Select(Document), totalItemsCount = count,
             totalPages = (int)Math.Ceiling((double)count / pageSize), itemsFrom = skip + 1, itemsTo = skip + pageSize });
-    }
-
-    private static async Task<IResult> Search(InventoryDbContext db, CancellationToken ct, string departureCountry,
-        string arrivalCountry, string? departureCity, string? arrivalCity, DateTime? departureDate, int passengers = 1)
-    {
-        if (passengers <= 0) return Results.BadRequest();
-        var date = (departureDate ?? DateTime.UtcNow).Date;
-        var rows = await Read(db).Where(f => f.DepartureAirport.Country == departureCountry &&
-            f.ArrivalAirport.Country == arrivalCountry && f.Status == FlightStatus.Scheduled &&
-            (string.IsNullOrEmpty(departureCity) || f.DepartureAirport.City == departureCity) &&
-            (string.IsNullOrEmpty(arrivalCity) || f.ArrivalAirport.City == arrivalCity) &&
-            f.DepartureTime.Date == date && f.FlightClasses.Any(c => c.AvailableSeats >= passengers))
-            .OrderBy(f => f.Id).ToListAsync(ct);
-        return Results.Ok(rows.Select(Document));
     }
 
     private static bool Valid(FlightInput input) => input.DepartureLounge > 0 && input.ArrivalLounge > 0 &&
