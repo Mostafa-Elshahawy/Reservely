@@ -35,11 +35,13 @@ public sealed class ProjectReferenceTests
         });
     }
 
-    [Fact]
-    public void SearchReferencesOnlyContractsAndMessaging()
+    [Theory]
+    [InlineData("Search", "Reservely.Search.Api")]
+    [InlineData("Notification", "Reservely.Notification.Worker")]
+    public void HostsReferenceOnlyContractsAndMessaging(string owner, string project)
     {
-        var host = Path.Combine(RepositoryPaths.Backend, "Services", "Search", "Reservely.Search.Api");
-        var references = ReadProjectReferences(Path.Combine(host, "Reservely.Search.Api.csproj"))
+        var host = Path.Combine(RepositoryPaths.Backend, "Services", owner, project);
+        var references = ReadProjectReferences(Path.Combine(host, project + ".csproj"))
             .Select(reference => Path.GetFullPath(Path.Combine(host, reference)));
         Assert.Equal([Block("Contracts"), Block("Messaging")], references.Order());
     }
