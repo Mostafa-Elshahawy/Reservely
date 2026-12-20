@@ -8,6 +8,28 @@ namespace Reservely.Messaging.IntegrationTests;
 
 public class ConsumerTests
 {
+    private sealed class UnavailableInbox : IInboxTransaction
+    {
+        public int Attempts;
+        public Task<InboxResult> ApplyOnceAsync(string consumer, EventEnvelope<System.Text.Json.JsonElement> message,
+            ReadOnlyMemory<byte> hash, CancellationToken ct) =>
+            ++Attempts == 1 ? throw new InboxUnavailableException() : Task.FromResult(InboxResult.Applied);
+    }
+
+    [Fact]
+    public async Task Dependency_outage_stops_intake_without_poison_retries()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var inbox = new UnavailableInbox();
+        await using var services = new ServiceCollection().AddSingleton<IInboxTransaction>(inbox).BuildServiceProvider();
+        var consumer = new InboxConsumer(services.GetRequiredService<IServiceScopeFactory>(), (_, _) => Task.CompletedTask);
+        var item = DispatcherTests.Sample();
+        var delivery = new Delivery("search", item.Route, item.Payload, EventCodec.Headers(item.Payload));
+        Assert.Equal(DeliveryDecision.LeaveUnacked, await consumer.HandleAsync(delivery, ct));
+        Assert.Equal(1, inbox.Attempts);
+        Assert.Equal(DeliveryDecision.Ack, await consumer.HandleAsync(delivery, ct));
+    }
+
     private sealed class Effect : IEventHandler<ReservationDbContext>
     {
         public int Attempts;

@@ -24,7 +24,7 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
-    private async Task SubscribeAsync(string queue, CancellationToken ct)
+    public async Task SubscribeAsync(string queue, CancellationToken ct, Action? ready = null, Action? acknowledged = null)
     {
         await using var connection = await RabbitConnection.Factory(options).CreateConnectionAsync(ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
@@ -39,7 +39,18 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
             ended.TrySetResult();
             return Task.CompletedTask;
         };
+        using var active = new SemaphoreSlim(1);
+        using var drain = new CancellationTokenSource();
+        var work = ready == null ? ct : drain.Token;
         subscription.ReceivedAsync += async (_, delivery) =>
+        {
+            if (ct.IsCancellationRequested || ended.Task.IsCompleted) return;
+            await active.WaitAsync(CancellationToken.None);
+            try { await HandleAsync(delivery); }
+            finally { active.Release(); }
+        };
+
+        async Task HandleAsync(BasicDeliverEventArgs delivery)
         {
             if (ct.IsCancellationRequested || ended.Task.IsCompleted) return;
             var headers = Headers(delivery.BasicProperties);
@@ -47,20 +58,34 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
             if (headers != null)
             {
                 var message = new Delivery(queue, delivery.RoutingKey, delivery.Body.ToArray(), headers);
-                decision = await consumer.HandleAsync(message, ct);
+                decision = await consumer.HandleAsync(message, work);
             }
             else MessagingMetrics.Failures.Add(1);
 
-            if (ct.IsCancellationRequested) return;
+            if (work.IsCancellationRequested) return;
             if (decision == DeliveryDecision.Ack)
-                await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
+            {
+                await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, work);
+                acknowledged?.Invoke();
+            }
             else if (decision == DeliveryDecision.RejectToDeadLetter)
-                await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, ct);
+            {
+                await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, work);
+                MessagingMetrics.DeadLetters.Add(1);
+            }
             else
                 ended.TrySetResult();
-        };
+        }
         await channel.BasicConsumeAsync(queue, autoAck: false, subscription, ct);
-        await ended.Task.WaitAsync(ct);
+        ready?.Invoke();
+        try { await ended.Task.WaitAsync(ct); }
+        finally
+        {
+            ended.TrySetResult();
+            drain.CancelAfter(TimeSpan.FromSeconds(20));
+            await active.WaitAsync(CancellationToken.None);
+            active.Release();
+        }
     }
 
     internal static Dictionary<string, string>? Headers(IReadOnlyBasicProperties properties)

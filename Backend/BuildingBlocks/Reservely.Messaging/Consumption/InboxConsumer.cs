@@ -5,6 +5,8 @@ using Reservely.Contracts;
 
 namespace Reservely.Messaging;
 
+public sealed class InboxUnavailableException(Exception? inner = null) : Exception("Inbox unavailable.", inner);
+
 public sealed class InboxConsumer(IServiceScopeFactory scopes, Func<TimeSpan, CancellationToken, Task>? delay = null)
 {
     public async Task<DeliveryDecision> HandleAsync(Delivery delivery, CancellationToken ct)
@@ -36,6 +38,11 @@ public sealed class InboxConsumer(IServiceScopeFactory scopes, Func<TimeSpan, Ca
                 return DeliveryDecision.Ack;
             }
             catch (Exception) when (ct.IsCancellationRequested) { return DeliveryDecision.LeaveUnacked; }
+            catch (InboxUnavailableException)
+            {
+                MessagingMetrics.Failures.Add(1);
+                return DeliveryDecision.LeaveUnacked;
+            }
             catch (InvalidDataException) { return Reject(); }
             catch (Exception)
             {
