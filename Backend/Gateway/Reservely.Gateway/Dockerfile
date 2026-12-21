@@ -6,9 +6,11 @@ WORKDIR /src
 COPY ["Backend/Gateway/Reservely.Gateway/Reservely.Gateway.csproj", "Backend/Gateway/Reservely.Gateway/"]
 COPY ["Backend/Directory.Build.props", "Backend/"]
 
+COPY Backend/BuildingBlocks/Reservely.Observability/Reservely.Observability.csproj Backend/BuildingBlocks/Reservely.Observability/
 RUN dotnet restore "Backend/Gateway/Reservely.Gateway/Reservely.Gateway.csproj"
 
 FROM restore AS publish
+COPY Backend/BuildingBlocks/Reservely.Observability/ Backend/BuildingBlocks/Reservely.Observability/
 COPY Backend/BuildingBlocks/Security/ Backend/BuildingBlocks/Security/
 COPY Backend/Gateway/Reservely.Gateway/ Backend/Gateway/Reservely.Gateway/
 RUN dotnet publish "Backend/Gateway/Reservely.Gateway/Reservely.Gateway.csproj" \

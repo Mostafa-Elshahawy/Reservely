@@ -21,16 +21,16 @@ public sealed class ProjectReferenceTests
     [InlineData("Auth")]
     [InlineData("Inventory")]
     [InlineData("Reservation")]
-    public void HostsReferenceOnlyTheirOwnProjects(string owner)
+    public void ApiHostsReferenceObservabilityAndOnlyPermittedDependencies(string owner)
     {
         var root = Path.Combine(RepositoryPaths.Backend, "Services", owner);
         var host = Path.Combine(root, $"Reservely.{owner}.Api");
         var references = ReadProjectReferences(Path.Combine(host, $"Reservely.{owner}.Api.csproj"));
-        Assert.NotEmpty(references);
+        Assert.Contains(Block("Observability"), references.Select(reference => Path.GetFullPath(Path.Combine(host, reference))));
         Assert.All(references, reference =>
         {
             var path = Path.GetFullPath(Path.Combine(host, reference));
-            Assert.True(IsWithin(path, root) ||
+            Assert.True(IsWithin(path, root) || path == Block("Observability") ||
                 (owner is "Inventory" or "Reservation" && path == Block("Messaging")), reference);
         });
     }
@@ -38,16 +38,16 @@ public sealed class ProjectReferenceTests
     [Theory]
     [InlineData("Search", "Reservely.Search.Api")]
     [InlineData("Notification", "Reservely.Notification.Worker")]
-    public void HostsReferenceOnlyContractsAndMessaging(string owner, string project)
+    public void WorkerAndSearchReferenceOnlySharedBlocks(string owner, string project)
     {
         var host = Path.Combine(RepositoryPaths.Backend, "Services", owner, project);
         var references = ReadProjectReferences(Path.Combine(host, project + ".csproj"))
             .Select(reference => Path.GetFullPath(Path.Combine(host, reference)));
-        Assert.Equal([Block("Contracts"), Block("Messaging")], references.Order());
+        Assert.Equal([Block("Contracts"), Block("Messaging"), Block("Observability")], references.Order());
     }
 
     [Fact]
-    public void GatewayHasNoProjectReferences()
+    public void GatewayReferencesOnlyObservability()
     {
         var gatewayProject = Path.Combine(
             RepositoryPaths.Backend,
@@ -57,7 +57,8 @@ public sealed class ProjectReferenceTests
 
         var references = ReadProjectReferences(gatewayProject);
 
-        Assert.Empty(references);
+        Assert.Equal(Block("Observability"), Path.GetFullPath(Path.Combine(
+            Path.GetDirectoryName(gatewayProject)!, Assert.Single(references))));
     }
 
     [Fact]
@@ -142,6 +143,7 @@ public sealed class ProjectReferenceTests
     public void SharedLibrariesAndDomainsDoNotDependOnServices()
     {
         var contracts = XDocument.Load(Block("Contracts"));
+        Assert.Empty(ReadProjectReferences(Block("Observability")));
         Assert.Empty(ReadProjectReferences(contracts));
         Assert.Empty(contracts.Descendants("PackageReference"));
         Assert.Equal(Block("Contracts"), Path.GetFullPath(Path.Combine(

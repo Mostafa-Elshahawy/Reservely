@@ -1,3 +1,6 @@
+using Reservely.Observability;
+using Microsoft.Extensions.Http.Resilience;
+using Polly;
 using Reservely.Messaging;
 using System.Data.Common;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -16,7 +19,13 @@ public class Program
 {
     public static async Task Main(string[] args)
     {
+        if (args is ["--probe-ready"])
+        {
+            Environment.ExitCode = await ReadinessProbe.RunAsync();
+            return;
+        }
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddReservelyTelemetry("reservely.reservation");
         var services = builder.Services;
         var configuration = builder.Configuration;
         var allowDevelopmentHttp = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");

@@ -1,3 +1,4 @@
+using Reservely.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -55,6 +56,7 @@ public static class NotificationHost
         services.AddDbContextFactory<NotificationDbContext>(options => options.UseSqlServer(connection,
             sql => sql.MigrationsHistoryTable(NotificationDbContext.MigrationsHistoryTable, NotificationDbContext.Schema)));
         if (settings is null) return;
+        builder.AddReservelyTelemetry("reservely.notification");
 
         services.AddSingleton(settings);
         services.AddSingleton(settings.Broker!);

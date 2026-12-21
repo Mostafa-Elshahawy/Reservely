@@ -2,6 +2,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Backend/Directory.Build.props Backend/
+COPY Backend/BuildingBlocks/Reservely.Observability/ Backend/BuildingBlocks/Reservely.Observability/
 COPY Backend/BuildingBlocks/Reservely.Contracts/ Backend/BuildingBlocks/Reservely.Contracts/
 COPY Backend/BuildingBlocks/Reservely.Messaging/ Backend/BuildingBlocks/Reservely.Messaging/
 COPY Backend/Services/Search/Reservely.Search.Api/ Backend/Services/Search/Reservely.Search.Api/

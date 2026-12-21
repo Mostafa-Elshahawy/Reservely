@@ -1,3 +1,4 @@
+using Reservely.Observability;
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -19,7 +20,13 @@ public class Program
 {
     public static void Main(string[] args)
     {
+        if (args is ["--probe-ready"])
+        {
+            Environment.ExitCode = ReadinessProbe.RunAsync().GetAwaiter().GetResult();
+            return;
+        }
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddReservelyTelemetry("reservely.gateway");
 
         var gatewayOptions = builder.Configuration
             .GetRequiredSection(GatewayOptions.SectionName)
