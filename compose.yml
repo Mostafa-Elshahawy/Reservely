@@ -98,6 +98,7 @@ services:
       context: .
       dockerfile: Backend/Services/Search/Reservely.Search.Api/Dockerfile
     environment:
+      Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}
       ASPNETCORE_ENVIRONMENT: Development
       Search__Role: api
       Search__ElasticOrigin: http://elasticsearch:9200
@@ -118,6 +119,7 @@ services:
       context: .
       dockerfile: Backend/Services/Search/Reservely.Search.Api/Dockerfile
     environment:
+      Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}
       ASPNETCORE_ENVIRONMENT: Development
       Search__Role: projector
       Search__ElasticOrigin: http://elasticsearch:9200
@@ -141,6 +143,7 @@ services:
       context: .
       dockerfile: Backend/Services/Search/Reservely.Search.Api/Dockerfile
     environment:
+      Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}
       ASPNETCORE_ENVIRONMENT: Development
       Search__Role: rebuild
       Search__ElasticOrigin: http://elasticsearch:9200
@@ -205,6 +208,7 @@ services:
       context: .
       dockerfile: Backend/Services/Auth/Reservely.Auth.Api/Dockerfile
     environment:
+      Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__Auth: >-
         Server=sqlserver,1433;Database=ReservelyDB;User Id=reservely_auth;
@@ -235,6 +239,7 @@ services:
       context: .
       dockerfile: Backend/Services/Inventory/Reservely.Inventory.Api/Dockerfile
     environment:
+      Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__Inventory: >-
         Server=sqlserver,1433;Database=ReservelyDB;User Id=reservely_inventory;
@@ -259,6 +264,7 @@ services:
       context: .
       dockerfile: Backend/Services/Reservation/Reservely.Reservation.Api/Dockerfile
     environment:
+      Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
       Inventory__BaseAddress: http://inventory:8080
@@ -284,6 +290,7 @@ services:
       context: .
       dockerfile: Backend/Services/Notification/Reservely.Notification.Worker/Dockerfile
     environment:
+      Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}
       DOTNET_ENVIRONMENT: Development
       Notification__Enabled: ${NOTIFICATION_ENABLED:-false}
       Notification__ActivationUtc: ${NOTIFICATION_ACTIVATION_UTC:-}
@@ -304,6 +311,7 @@ services:
       context: .
       dockerfile: Backend/Gateway/Reservely.Gateway/Dockerfile
     environment:
+      Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
       Jwt__AuthBaseAddress: http://auth:8080

@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Reservely
+    type: file
+    options:
+      path: /var/lib/reservely

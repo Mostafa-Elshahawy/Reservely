@@ -36,6 +36,33 @@ public sealed class TrackedConfigurationTests
     }
 
     [Fact]
+    public void DeploymentChecksApiReadinessAndKeepsStoragePrivate()
+    {
+        var path = Path.Combine(RepositoryRoot, "deploy", "compose.yaml");
+        Assert.True(File.Exists(path));
+        var deployment = File.ReadAllText(path);
+        Assert.Contains("ports: !reset []", GetServiceBlock(deployment, "sqlserver"));
+        foreach (var name in new[] { "gateway", "auth", "inventory", "reservation", "search", "search-secondary" })
+            Assert.Contains("--probe-ready", GetServiceBlock(deployment, name));
+        foreach (var name in new[] { "collector", "prometheus", "tempo" })
+            Assert.DoesNotContain("ports:", GetServiceBlock(deployment, name));
+        Assert.Contains("127.0.0.1:", GetServiceBlock(deployment, "grafana"));
+        Assert.Contains("Gateway__SearchReplicas__0: http://search-secondary:8080", deployment);
+    }
+
+    [Fact]
+    public void TelemetryEndpointIsOptionalAndOnlyPassedToBackendHosts()
+    {
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot, "compose.yml"));
+        const string setting = "Telemetry__Endpoint: ${TELEMETRY_ENDPOINT:-}";
+        string[] hosts = ["auth", "inventory", "reservation", "gateway", "search", "search-projector",
+            "search-rebuild", "notification"];
+        Assert.Equal(hosts.Length, compose.Split("Telemetry__Endpoint:").Length - 1);
+        foreach (var host in hosts)
+            Assert.Contains(setting, GetServiceBlock(compose, host));
+    }
+
+    [Fact]
     public void Compose_UsesEnvironmentSubstitutionForDatabasePassword()
     {
         var path = Path.Combine(
