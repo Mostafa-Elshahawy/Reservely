@@ -57,6 +57,7 @@ public sealed partial class HoldStore
             }
         }
         await tx.CommitAsync(ct);
+        if (hold.State != previous) Count(hold.State.ToString().ToLowerInvariant());
         var result = Result(hold);
         return action == "confirm" && hold.State != HoldState.Confirmed ? result with { Code = result.State } : result;
     }

@@ -36,6 +36,10 @@ public sealed class NotificationInbox(DeliveryStore store, DeliveryProcessor pro
         try
         {
             var registration = await store.RegisterAsync(notice, hash, activationUtc, ct);
+            const string outcome = "reservely.notification.outcome";
+            if (registration.Disposition != Disposition.Eligible)
+                Activity.Current?.SetTag(outcome, registration.Disposition == Disposition.Simulated
+                    ? "Duplicate" : registration.Disposition.ToString());
             switch (registration.Disposition)
             {
                 case Disposition.Conflict:
@@ -48,6 +52,7 @@ public sealed class NotificationInbox(DeliveryStore store, DeliveryProcessor pro
                     return InboxResult.Applied;
                 case Disposition.Eligible:
                     var result = await processor.ProcessAsync(registration.DeliveryId, ct);
+                    Activity.Current?.SetTag(outcome, result.ToString());
                     if (result is SendDecision.Simulated or SendDecision.Suppressed)
                         return InboxResult.Applied;
                     break;

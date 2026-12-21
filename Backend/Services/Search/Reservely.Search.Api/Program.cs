@@ -1,3 +1,4 @@
+using Reservely.Observability;
 using Reservely.Messaging;
 using Reservely.Messaging.RabbitMq;
 using Reservely.Search.Api;
@@ -6,10 +7,16 @@ using Reservely.Search.Api.Features.RebuildIndex;
 using Reservely.Search.Api.Infrastructure;
 using Reservely.Search.Api.Features.SearchFlights;
 
+if (args is ["--probe-ready"])
+{
+    Environment.ExitCode = await ReadinessProbe.RunAsync();
+    return;
+}
 var builder = WebApplication.CreateBuilder(args);
 // Hosting request diagnostics include the raw passenger query string.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 var role = SearchOptions.ParseRole(builder.Configuration["Search:Role"]);
+builder.AddReservelyTelemetry($"reservely.search.{role.ToString().ToLowerInvariant()}");
 var allowInsecure = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
 var elastic = SearchOptions.Origin(builder.Configuration["Search:ElasticOrigin"], allowInsecure);
 var apiKey = SearchOptions.Secret(builder.Configuration["Search:ElasticApiKey"]);

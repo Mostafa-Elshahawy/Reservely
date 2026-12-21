@@ -23,4 +23,6 @@ You'll need Docker Compose, PowerShell, and OpenSSL.
 
 ## Developer guides
 
+[Architecture, monitoring and recovery](docs/architecture/README.md)
+
 [Booking API](deploy/operations.md#booking-and-cancellation) · [First admin](deploy/operations.md#sessions-and-first-admin) · [Database migrations](deploy/operations.md#service-owned-database-schemas) · [RabbitMQ](deploy/rabbitmq/README.md) · [Notifications](deploy/notification/README.md) · [Frontend checks](deploy/operations.md#frontend-verification)

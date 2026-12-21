@@ -1,3 +1,4 @@
+using Reservely.Observability;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
@@ -15,7 +16,13 @@ public partial class Program
 {
     public static async Task Main(string[] args)
     {
+        if (args is ["--probe-ready"])
+        {
+            Environment.ExitCode = await ReadinessProbe.RunAsync();
+            return;
+        }
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddReservelyTelemetry("reservely.auth");
         var connection = builder.Configuration.GetConnectionString("Auth");
         if (string.IsNullOrWhiteSpace(connection))
             throw new InvalidOperationException("ConnectionStrings:Auth is required.");

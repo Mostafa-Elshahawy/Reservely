@@ -87,25 +87,25 @@ public sealed class RabbitConsumer(BrokerOptions options, InboxConsumer consumer
         {
             if (Stopped()) return;
             var headers = Headers(delivery.BasicProperties);
-            var decision = DeliveryDecision.RejectToDeadLetter;
+            var result = new InboxDecision(DeliveryDecision.RejectToDeadLetter);
             if (headers != null)
             {
                 var message = new Delivery(queue, delivery.RoutingKey, delivery.Body.ToArray(), headers);
-                decision = await consumer.HandleAsync(message, work);
+                result = await consumer.HandleForSettlementAsync(message, work);
             }
             else MessagingMetrics.Failures.Add(1);
 
+            var decision = result.Decision;
             if (decision != DeliveryDecision.Ack || work.IsCancellationRequested) failed?.Invoke();
             if (work.IsCancellationRequested) return;
             if (decision == DeliveryDecision.Ack)
             {
-                await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, work);
+                await result.SettleAsync(() => channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, work));
                 acknowledged?.Invoke();
             }
             else if (decision == DeliveryDecision.RejectToDeadLetter)
             {
-                await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, work);
-                MessagingMetrics.DeadLetters.Add(1);
+                await result.SettleAsync(() => channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, work));
                 rejected?.Invoke();
             }
             else

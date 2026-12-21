@@ -1,3 +1,4 @@
+using Reservely.Observability;
 using Reservely.Messaging;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -15,7 +16,13 @@ public class Program
 {
     public static async Task Main(string[] args)
     {
+        if (args is ["--probe-ready"])
+        {
+            Environment.ExitCode = await ReadinessProbe.RunAsync();
+            return;
+        }
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddReservelyTelemetry("reservely.inventory");
         var config = builder.Configuration;
         var connection = config.GetConnectionString("Inventory");
         if (string.IsNullOrWhiteSpace(connection))

@@ -1,3 +1,6 @@
+using Reservely.Observability;
+using Microsoft.Extensions.Http.Resilience;
+using Polly;
 using Reservely.Messaging;
 using System.Data.Common;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -16,7 +19,13 @@ public class Program
 {
     public static async Task Main(string[] args)
     {
+        if (args is ["--probe-ready"])
+        {
+            Environment.ExitCode = await ReadinessProbe.RunAsync();
+            return;
+        }
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddReservelyTelemetry("reservely.reservation");
         var services = builder.Services;
         var configuration = builder.Configuration;
         var allowDevelopmentHttp = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
@@ -44,7 +53,15 @@ public class Program
             client.Timeout = TimeSpan.FromSeconds(5);
             client.DefaultRequestHeaders.Add("X-Inventory-Key", key);
         }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-            .RedactLoggedHeaders(["X-Inventory-Key"]);
+            .RemoveAllLoggers()
+            // Booking recovery owns retries and looks up a possibly committed hold first.
+            .AddResilienceHandler("inventory-outage", pipeline => pipeline
+                .AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
+                {
+                    FailureRatio = 0.5, MinimumThroughput = 5,
+                    SamplingDuration = TimeSpan.FromSeconds(30), BreakDuration = TimeSpan.FromSeconds(5)
+                })
+                .AddTimeout(TimeSpan.FromSeconds(4)));
         services.AddScoped<BookingWorkflow>();
         services.AddLocalJwt(configuration);
         if (!allowDevelopmentHttp && new Uri(configuration["Jwt:AuthBaseAddress"]!).Scheme != Uri.UriSchemeHttps)

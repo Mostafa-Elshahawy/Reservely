@@ -29,17 +29,25 @@ public sealed class OutboxDispatcher(IOutboxStore store, IEventTransport transpo
 
     private async Task<PublishOutcome> PublishAsync(Claim claim, CancellationToken ct)
     {
+        using var span = MessageTracing.StartPublish(claim);
+        var result = PublishOutcome.Unknown;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         var start = Stopwatch.GetTimestamp();
         MessagingMetrics.Attempts.Add(1);
         try
         {
-            var result = await transport.PublishAsync(claim, timeout.Token);
+            result = await transport.PublishAsync(claim, timeout.Token);
             if (result == PublishOutcome.Returned) MessagingMetrics.Returns.Add(1);
             return result;
         }
         catch (Exception) when (!ct.IsCancellationRequested) { return PublishOutcome.Unknown; }
-        finally { MessagingMetrics.Latency.Record(Stopwatch.GetElapsedTime(start).TotalSeconds); }
+        finally
+        {
+            MessagingMetrics.Latency.Record(Stopwatch.GetElapsedTime(start).TotalSeconds);
+            span?.SetTag("reservely.publish.outcome", result.ToString());
+            if (result != PublishOutcome.Confirmed && !ct.IsCancellationRequested)
+                span?.SetStatus(ActivityStatusCode.Error);
+        }
     }
 }

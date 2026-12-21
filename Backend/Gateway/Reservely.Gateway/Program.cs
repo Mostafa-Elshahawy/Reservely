@@ -1,3 +1,4 @@
+using Reservely.Observability;
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -19,7 +20,13 @@ public class Program
 {
     public static void Main(string[] args)
     {
+        if (args is ["--probe-ready"])
+        {
+            Environment.ExitCode = ReadinessProbe.RunAsync().GetAwaiter().GetResult();
+            return;
+        }
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddReservelyTelemetry("reservely.gateway");
 
         var gatewayOptions = builder.Configuration
             .GetRequiredSection(GatewayOptions.SectionName)
@@ -42,7 +49,18 @@ public class Program
             if (!development && address.Scheme != Uri.UriSchemeHttps)
                 throw new InvalidOperationException("Production Gateway upstreams require HTTPS.");
         }
-        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.ReservationBaseAddress, authBaseAddress, inventoryAddress, searchAddress);
+        var replicas = builder.Configuration.GetSection("Gateway:SearchReplicas").Get<string[]>() ?? [];
+        var searchOrigins = new HashSet<Uri> { searchAddress };
+        foreach (var value in replicas)
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var replica) ||
+                replica.Scheme != "https" && !(development && replica.Scheme == "http") ||
+                replica.PathAndQuery != "/" || replica.UserInfo != "" || replica.Fragment != "" ||
+                !searchOrigins.Add(replica))
+                throw new InvalidOperationException("Search replicas require distinct, trusted upstream origins.");
+        }
+        var (routes, clusters) = GatewayRoutes.Create(gatewayOptions.ReservationBaseAddress,
+            authBaseAddress, inventoryAddress, searchOrigins.ToArray());
 
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -168,15 +186,9 @@ public class Program
                 transformBuilderContext.AddResponseTransform(
                     UpstreamCorsResponseTransform.ApplyAsync);
                 transformBuilderContext.AddResponseTransform(context =>
-                    InternalLocationResponseTransform.ApplyAsync(
-                        context,
-                        transformBuilderContext.Route.ClusterId switch
-                        {
-                            GatewayRoutes.Auth => authBaseAddress,
-                            GatewayRoutes.Inventory => inventoryAddress,
-                            GatewayRoutes.Search => searchAddress,
-                            _ => gatewayOptions.ReservationBaseAddress
-                        }));
+                    context.ProxyResponse?.RequestMessage?.RequestUri is { } upstream
+                        ? InternalLocationResponseTransform.ApplyAsync(context, upstream)
+                        : ValueTask.CompletedTask);
             });
 
         var app = builder.Build();

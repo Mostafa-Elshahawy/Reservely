@@ -63,6 +63,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservely.Notification.Work
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservely.Notification.IntegrationTests", "Tests\Reservely.Notification.IntegrationTests\Reservely.Notification.IntegrationTests.csproj", "{BD294024-12DB-4E30-AEA3-D959B873F90E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservely.Observability", "BuildingBlocks\Reservely.Observability\Reservely.Observability.csproj", "{CF6FC883-C9F6-4CE9-B73D-827489FA028A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -337,6 +339,18 @@ Global
 		{BD294024-12DB-4E30-AEA3-D959B873F90E}.Release|x64.Build.0 = Release|Any CPU
 		{BD294024-12DB-4E30-AEA3-D959B873F90E}.Release|x86.ActiveCfg = Release|Any CPU
 		{BD294024-12DB-4E30-AEA3-D959B873F90E}.Release|x86.Build.0 = Release|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Debug|x64.Build.0 = Debug|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Debug|x86.Build.0 = Debug|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Release|x64.ActiveCfg = Release|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Release|x64.Build.0 = Release|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Release|x86.ActiveCfg = Release|Any CPU
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -366,5 +380,6 @@ Global
 		{06470F13-D646-4954-ED4A-FA216054436A} = {5854FF58-B8C5-05C6-5BF2-ACE42193F22B}
 		{9F5AE6A7-97FE-41EC-A300-5BCF8EE1FDD1} = {06470F13-D646-4954-ED4A-FA216054436A}
 		{BD294024-12DB-4E30-AEA3-D959B873F90E} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{CF6FC883-C9F6-4CE9-B73D-827489FA028A} = {7266C4A9-E384-DC00-0EB6-47F6002CFBA7}
 	EndGlobalSection
 EndGlobal

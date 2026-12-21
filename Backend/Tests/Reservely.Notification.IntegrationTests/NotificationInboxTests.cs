@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reservely.Contracts;
@@ -35,6 +36,31 @@ public sealed class NotificationInboxTests : IDisposable
     {
         var body = EventCodec.Encode(Message());
         return new(Queue, "reservation.booking.confirmed.v1", body, EventCodec.Headers(body));
+    }
+
+    [Fact]
+    public async Task TraceDistinguishesSimulatedAcceptanceFromDuplicateAndAckDecision()
+    {
+        var trace = ActivityTraceId.CreateRandom();
+        var body = EventCodec.Encode(Message() with { TraceParent = $"00-{trace}-{ActivitySpanId.CreateRandom()}-01" });
+        var item = new Delivery(Queue, "reservation.booking.confirmed.v1", body, EventCodec.Headers(body));
+        var sender = new ScriptedSender(SendOutcome.Simulated);
+        var consumer = Consumer(sender);
+        var spans = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Reservely.Messaging",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = span => { if (span.TraceId == trace) spans.Add(span); }
+        };
+        ActivitySource.AddActivityListener(listener);
+        Assert.Equal(DeliveryDecision.Ack, await consumer.HandleAsync(item, Ct));
+        Assert.Equal(DeliveryDecision.Ack, await consumer.HandleAsync(item, Ct));
+        Assert.Single(sender.Calls);
+        Assert.Collection(spans,
+            first => Assert.Equal("Simulated", first.GetTagItem("reservely.notification.outcome")),
+            replay => Assert.Equal("Duplicate", replay.GetTagItem("reservely.notification.outcome")));
+        Assert.All(spans, span => Assert.Equal("Ack", span.GetTagItem("reservely.delivery.decision")));
     }
 
     [Fact]

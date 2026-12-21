@@ -1,0 +1,134 @@
+# Optional isolated benchmark overlay. Paths resolve relative to the root compose.yml.
+x-probe: &probe
+  interval: 15s
+  timeout: 8s
+  retries: 4
+  start_period: 60s
+x-telemetry: &telemetry
+  Telemetry__Endpoint: http://collector:4318
+x-app: &app
+  networks: [default, signals]
+  stop_grace_period: 45s
+
+services:
+  sqlserver:
+    ports: !reset []
+  rabbitmq:
+    volumes:
+      - ./deploy/observability/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+  auth:
+    <<: *app
+    environment:
+      <<: *telemetry
+      ASPNETCORE_ENVIRONMENT: Development
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "dotnet", "Reservely.Auth.Api.dll", "--probe-ready"]
+  inventory:
+    <<: *app
+    environment: *telemetry
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "dotnet", "Reservely.Inventory.Api.dll", "--probe-ready"]
+    depends_on:
+      auth: {condition: service_healthy}
+  reservation:
+    <<: *app
+    environment: *telemetry
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "dotnet", "Reservely.Reservation.Api.dll", "--probe-ready"]
+    depends_on:
+      auth: {condition: service_healthy}
+      inventory: {condition: service_healthy}
+  search:
+    <<: *app
+    environment: *telemetry
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "dotnet", "Reservely.Search.Api.dll", "--probe-ready"]
+  search-secondary:
+    <<: *app
+    image: reservely-search:local
+    pull_policy: never
+    environment:
+      <<: *telemetry
+      ASPNETCORE_ENVIRONMENT: Development
+      Search__Role: api
+      Search__ElasticOrigin: http://elasticsearch:9200
+      Search__ElasticApiKey: ${SEARCH_API_KEY:?Provision Search before starting the lab}
+      Search__Redis: redis:6379,password=${SEARCH_REDIS_PASSWORD}
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "dotnet", "Reservely.Search.Api.dll", "--probe-ready"]
+    restart: unless-stopped
+  search-projector:
+    networks: [default, signals]
+    environment: *telemetry
+  notification:
+    networks: [default, signals]
+    environment: *telemetry
+  gateway:
+    <<: *app
+    ports: !override ["127.0.0.1:5000:8080"]
+    environment:
+      <<: *telemetry
+      Gateway__SearchReplicas__0: http://search-secondary:8080
+    depends_on:
+      auth: {condition: service_healthy}
+      inventory: {condition: service_healthy}
+      reservation: {condition: service_healthy}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "dotnet", "Reservely.Gateway.dll", "--probe-ready"]
+  frontend:
+    ports: !override ["127.0.0.1:3000:3000"]
+    depends_on:
+      gateway: {condition: service_healthy}
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.141.0
+    networks: [signals]
+    command: ["--config=/etc/collector.yaml"]
+    volumes:
+      - ./deploy/observability/collector.yaml:/etc/collector.yaml:ro
+    restart: unless-stopped
+  tempo:
+    image: grafana/tempo:2.9.0
+    networks: [signals]
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./deploy/observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v3.8.0
+    networks: [default, signals]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=24h"]
+    volumes:
+      - ./deploy/observability/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - metrics_data:/prometheus
+    restart: unless-stopped
+  grafana:
+    image: grafana/grafana:12.3.1
+    networks: [signals, console]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Supply a fresh lab password}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports: ["127.0.0.1:3100:3000"]
+    volumes:
+      - ./deploy/observability/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/dashboard.json:/var/lib/reservely/platform.json:ro
+      - dashboard_data:/var/lib/grafana
+    restart: unless-stopped
+networks:
+  signals:
+    internal: true
+  console: {}
+volumes:
+  tempo_data: {}
+  metrics_data: {}
+  dashboard_data: {}

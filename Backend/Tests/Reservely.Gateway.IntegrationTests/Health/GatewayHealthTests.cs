@@ -71,7 +71,9 @@ public sealed class GatewayHealthTests
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var upstream = await StubUpstream.StartAsync(cancellationToken);
         upstream.IsReady = false;
-        await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
+        await using var search = await StubUpstream.StartAsync(cancellationToken);
+        search.IsReady = false;
+        await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress, search: search.BaseAddress);
         using var client = factory.CreateClient();
 
         using var unavailableResponse = await client.GetAsync("/health/ready", cancellationToken);
@@ -82,7 +84,11 @@ public sealed class GatewayHealthTests
         for (var attempt = 0; attempt < 30; attempt++)
         {
             using var healthyResponse = await client.GetAsync("/health/ready", cancellationToken);
-            if (healthyResponse.StatusCode == HttpStatusCode.OK) return;
+            if (healthyResponse.StatusCode == HttpStatusCode.OK)
+            {
+                Assert.Equal(0, search.RequestCount);
+                return;
+            }
             await Task.Delay(100, cancellationToken);
         }
         Assert.Fail("Gateway readiness did not recover.");

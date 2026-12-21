@@ -1,4 +1,6 @@
 using Yarp.ReverseProxy.Configuration;
+using Yarp.ReverseProxy.Health;
+using Yarp.ReverseProxy.Forwarder;
 using Reservely.Gateway.RateLimiting;
 
 namespace Reservely.Gateway.Configuration;
@@ -12,7 +14,7 @@ public static class GatewayRoutes
 
     public static (
         IReadOnlyList<RouteConfig> Routes,
-        IReadOnlyList<ClusterConfig> Clusters) Create(Uri reservationBaseAddress, Uri authBaseAddress, Uri inventoryBaseAddress, Uri searchBaseAddress)
+        IReadOnlyList<ClusterConfig> Clusters) Create(Uri reservationBaseAddress, Uri authBaseAddress, Uri inventoryBaseAddress, params Uri[] searchOrigins)
     {
         const string user = "/api/reservations";
         List<RouteConfig> routes =
@@ -41,7 +43,7 @@ public static class GatewayRoutes
             routes.Add(Route(Auth, "POST", "/api/auth/" + action, limiter: GatewayRateLimitPolicies.Session));
 
         return (routes, [Cluster(Reservation, reservationBaseAddress), Cluster(Auth, authBaseAddress), Cluster(Inventory, inventoryBaseAddress),
-            Cluster(Search, searchBaseAddress)]);
+            Cluster(Search, searchOrigins)]);
     }
 
     private static RouteConfig Route(string cluster, string method, string path,
@@ -54,16 +56,34 @@ public static class GatewayRoutes
         Match = new RouteMatch { Path = path, Methods = [method] }
     };
 
-    private static ClusterConfig Cluster(string id, Uri address)
+    private static ClusterConfig Cluster(string id, params Uri[] addresses)
     {
-        if (!address.IsAbsoluteUri || address.Scheme is not ("http" or "https"))
-            throw new ArgumentException("Expected an absolute HTTP or HTTPS address.", nameof(address));
+        var destinations = new Dictionary<string, DestinationConfig>();
+        for (var i = 0; i < addresses.Length; i++)
+        {
+            var address = addresses[i];
+            if (!address.IsAbsoluteUri || address.Scheme is not ("http" or "https"))
+                throw new ArgumentException("Expected an absolute HTTP or HTTPS address.", nameof(addresses));
+            destinations[i == 0 ? "primary" : $"replica-{i}"] = new() { Address = address.AbsoluteUri };
+        }
         return new ClusterConfig
         {
             ClusterId = id,
-            Destinations = new Dictionary<string, DestinationConfig>
+            Destinations = destinations,
+            HttpRequest = new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromSeconds(30) },
+            LoadBalancingPolicy = "RoundRobin",
+            HealthCheck = destinations.Count > 1 ? new HealthCheckConfig
             {
-                ["primary"] = new() { Address = new Uri(address, "/").ToString() }
+                AvailableDestinationsPolicy = HealthCheckConstants.AvailableDestinations.HealthyAndUnknown,
+                Active = new ActiveHealthCheckConfig
+                {
+                    Enabled = true, Policy = "ConsecutiveFailures", Path = "/health/ready",
+                    Interval = TimeSpan.FromSeconds(2), Timeout = TimeSpan.FromSeconds(1)
+                }
+            } : null,
+            Metadata = new Dictionary<string, string>
+            {
+                [ConsecutiveFailuresHealthPolicyOptions.ThresholdMetadataName] = "2"
             }
         };
     }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Http;
@@ -12,6 +13,31 @@ public sealed class GatewayBoundaryTests
 {
     private const string CorrelationHeader = "X-Correlation-ID";
     private const int MaximumRequestBodyBytes = 1_048_576;
+
+    [Fact]
+    public async Task BookingForwardsTraceAndCorrelationWithoutClientBaggage()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var upstream = await StubUpstream.StartAsync(ct);
+        await using var factory = new ReservelyGatewayFactory(upstream.BaseAddress);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User");
+        var trace = ActivityTraceId.CreateRandom();
+        var parent = ActivitySpanId.CreateRandom();
+        client.DefaultRequestHeaders.Add("traceparent", $"00-{trace}-{parent}-01");
+        client.DefaultRequestHeaders.Add("baggage", "passenger=private");
+        client.DefaultRequestHeaders.Add("Correlation-Context", "email=private");
+        client.DefaultRequestHeaders.Add(CorrelationHeader, "booking-42");
+
+        var request = await client.GetFromJsonAsync<UpstreamRequest>("/api/reservations", ct);
+        Assert.NotNull(request);
+        Assert.Equal("booking-42", request.CorrelationId);
+        Assert.True(ActivityContext.TryParse(upstream.TraceParent, null, out var forwarded));
+        Assert.Equal(trace, forwarded.TraceId);
+        Assert.NotEqual(parent, forwarded.SpanId);
+        Assert.Equal("", upstream.Baggage);
+        Assert.Equal("", upstream.CorrelationContext);
+    }
 
     public static TheoryData<string[]> InvalidCorrelationIds => new()
     {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Primitives;
 using Reservely.Gateway.Headers;
 
@@ -9,6 +10,15 @@ public sealed class CorrelationIdMiddleware(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext context)
     {
+        // ASP.NET may have already extracted baggage before YARP constructs the upstream request.
+        context.Request.Headers.Remove("baggage");
+        context.Request.Headers.Remove("Correlation-Context");
+        if (Activity.Current is { } request)
+        {
+            foreach (var entry in request.Baggage.ToArray())
+                request.SetBaggage(entry.Key, null);
+        }
+
         var correlationId = GetValidCorrelationId(context.Request.Headers[GatewayHeaders.CorrelationId])
             ?? Guid.NewGuid().ToString("N");
 

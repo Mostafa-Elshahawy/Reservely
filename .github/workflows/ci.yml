@@ -89,10 +89,17 @@ jobs:
               "Reservation.IntegrationTests.SqlConcurrencyTests.SameKeyHasOneWinner",
               "Reservation.IntegrationTests.SqlConcurrencyTests.LateWorkerCannotCommitAfterTakeover",
               "Reservation.IntegrationTests.SqlConcurrencyTests.CompetingCancelKeysReleaseOnce",
+              "Gateway.IntegrationTests.TelemetryTests.CollectorFailureDoesNotBreakBookingAndPayloadsOmitPrivateData",
+              "Gateway.IntegrationTests.SearchReplicaTests.SearchBalancesAndRemovesAnUnreadyReplica",
+              "Inventory.IntegrationTests.HoldMetricTests.CommittedHoldsIgnoreReplaysAndCountExpiryOnce",
+              "Reservation.IntegrationTests.InventoryCircuitTests.OutageOpensCircuitWithoutRepeatingPostsAndAllowsRecovery",
+              "Reservation.IntegrationTests.RecoveryTests.RecoveryMeasuresTheCommittedOutcome",
+              "Messaging.IntegrationTests.MessageTraceTests.PersistedParentConnectsPublishAndRetriedProcessingWithoutChangingTheEnvelope",
+              "Notification.IntegrationTests.NotificationInboxTests.TraceDistinguishesSimulatedAcceptanceFromDuplicateAndAckDecision",
           }
           for case in required:
               if "Reservely." + case not in passed:
-                  raise SystemExit(f"Missing passing SQL Server test {case}")
+                  raise SystemExit(f"Missing passing backend test {case}")
           PY
 
       - name: Audit backend dependencies
@@ -476,6 +483,9 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check load scenarios offline
+        run: node --test ../load-tests/Reservely.LoadTests/run.test.mjs
+
       - name: Type-check frontend
         run: pnpm typecheck
 
@@ -536,7 +546,13 @@ jobs:
         run: cp .env.example .env
 
       - name: Validate Compose configuration
-        run: docker compose --profile notification config --quiet
+        env:
+          GRAFANA_ADMIN_PASSWORD: disposable-ci-placeholder
+          SEARCH_API_KEY: disposable-ci-placeholder
+        run: |
+          docker compose --profile notification config --quiet
+          docker compose -f compose.yml -f deploy/compose.yaml --profile notification config --quiet
+          python3 -m json.tool deploy/observability/dashboard.json > /dev/null
 
       - name: Build internal hosts and Gateway
         run: docker compose --profile notification build auth inventory reservation search notification gateway
