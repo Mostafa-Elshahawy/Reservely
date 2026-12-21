@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Reservely.Reservation.Domain.Entities;
@@ -15,6 +16,11 @@ public sealed class BookingWorkflow(ReservationDbContext db, InventoryClient inv
     TimeProvider clock, ILogger<BookingWorkflow> log)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
+    private static readonly Meter Meter = new("Reservely.Reservation");
+    private static readonly Counter<long> Recovery = Meter.CreateCounter<long>("booking.recovery");
+    private static readonly Counter<long> Outcomes = Meter.CreateCounter<long>("booking.committed");
+    private static void Count(Counter<long> counter, string outcome) =>
+        counter.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 
     public async Task<BookingResult> SubmitAsync(string user, Guid key, BookingRequest? request,
         int? cancelId, CancellationToken ct)
@@ -79,9 +85,17 @@ public sealed class BookingWorkflow(ReservationDbContext db, InventoryClient inv
 
     public async Task RecoverOneAsync(Guid id, CancellationToken ct)
     {
-        try { await AdvanceAsync(id, ct); }
+        try
+        {
+            var result = await AdvanceAsync(id, ct);
+            Count(Recovery, result.Status switch
+            {
+                201 => "confirmed", 204 => "cancelled", 202 => "pending", _ => "rejected"
+            });
+        }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
+            Count(Recovery, "failure");
             log.LogWarning("Booking recovery failed for {Id} with {Reason}", id, error.GetType().Name);
         }
         finally { db.ChangeTracker.Clear(); }
@@ -169,6 +183,7 @@ public sealed class BookingWorkflow(ReservationDbContext db, InventoryClient inv
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        if (op.Status != 0) Count(Outcomes, op.Status == 204 ? "cancelled" : "rejected");
     }
 
     private static bool ValidSnapshot(HoldReply reply, BookingOperation op) =>
@@ -203,6 +218,7 @@ public sealed class BookingWorkflow(ReservationDbContext db, InventoryClient inv
         events.Confirmed(op, booking);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        Count(Outcomes, "confirmed");
         return new(201, booking.Id);
     }
 }

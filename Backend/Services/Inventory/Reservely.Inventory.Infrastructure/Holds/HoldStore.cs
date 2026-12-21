@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore;
 using Reservely.Inventory.Domain.Entities;
 using Reservely.Inventory.Infrastructure.Messaging;
@@ -27,6 +28,10 @@ public sealed record HoldResult(string State, string? Code = null, Guid Reservat
 
 public sealed partial class HoldStore(InventoryDbContext db, TimeProvider clock, HoldSettings settings)
 {
+    private static readonly Meter Meter = new("Reservely.Inventory");
+    private static readonly Counter<long> Holds = Meter.CreateCounter<long>("inventory.holds");
+    private static void Count(string outcome) => Holds.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
     private static HoldResult Result(SeatHold hold, bool created = false) =>
         new(hold.State.ToString().ToLowerInvariant(), hold.Rejection, hold.ReservationId,
             hold.State == HoldState.Rejected ? null : hold.HoldId,
@@ -107,6 +112,7 @@ public sealed partial class HoldStore(InventoryDbContext db, TimeProvider clock,
         else
             await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        Count(hold.Rejection ?? "active");
         db.Entry(hold).State = EntityState.Detached;
         return Result(hold, hold.State == HoldState.Active);
     }

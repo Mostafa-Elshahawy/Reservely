@@ -48,6 +48,22 @@ public sealed class RecoveryTests(ReservationFactory factory) : IClassFixture<Re
         AssertRecoveryAsync(phase, state, fault, expected);
 
     [Fact]
+    public async Task RecoveryMeasuresTheCommittedOutcome()
+    {
+        var outcomes = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (i, l) =>
+        {
+            if (i.Meter.Name == "Reservely.Reservation" && i.Name == "booking.recovery") l.EnableMeasurementEvents(i);
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+            outcomes.Enqueue((string)Assert.Single(tags.ToArray()).Value!));
+        listener.Start();
+        await AssertRecoveryAsync(0, "confirmed", "", 201);
+        Assert.Contains("confirmed", outcomes);
+    }
+
+    [Fact]
     public Task StaleLeaseCannotEmit() =>
         AssertRecoveryAsync((int)BookingPhase.PendingConfirm, "confirmed", "late", 0);
 
