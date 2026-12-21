@@ -53,7 +53,15 @@ public class Program
             client.Timeout = TimeSpan.FromSeconds(5);
             client.DefaultRequestHeaders.Add("X-Inventory-Key", key);
         }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-            .RedactLoggedHeaders(["X-Inventory-Key"]);
+            .RemoveAllLoggers()
+            // Booking recovery owns retries and looks up a possibly committed hold first.
+            .AddResilienceHandler("inventory-outage", pipeline => pipeline
+                .AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
+                {
+                    FailureRatio = 0.5, MinimumThroughput = 5,
+                    SamplingDuration = TimeSpan.FromSeconds(30), BreakDuration = TimeSpan.FromSeconds(5)
+                })
+                .AddTimeout(TimeSpan.FromSeconds(4)));
         services.AddScoped<BookingWorkflow>();
         services.AddLocalJwt(configuration);
         if (!allowDevelopmentHttp && new Uri(configuration["Jwt:AuthBaseAddress"]!).Scheme != Uri.UriSchemeHttps)
