@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
 using System.Net.Http.Json;
+using System.Diagnostics;
+using Reservely.Contracts;
+using Reservely.Inventory.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Reservely.Reservation.IntegrationTests.Infrastructure;
@@ -15,6 +18,38 @@ public sealed class BookingTransactionTests(ReservationFactory factory) : IClass
 {
     public async ValueTask InitializeAsync() => await factory.ResetDatabaseAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task BookingCarriesTheIncomingTraceAcrossInventoryHttpAndBothOutboxes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var flightId = await factory.SeedFlightAsync(DateTime.UtcNow.AddDays(3));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = StubUpstream.Bearer("User");
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var trace = ActivityTraceId.CreateRandom();
+        var parent = ActivitySpanId.CreateRandom();
+        client.DefaultRequestHeaders.Add("traceparent", $"00-{trace}-{parent}-01");
+        using var response = await client.PostAsJsonAsync("/api/reservations",
+            new { numberOfSeats = 1, flightId, flightClassType = 0, expectedPrice = 125.50m }, ct);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        await using var reservations = factory.Services.CreateAsyncScope();
+        await using var inventory = factory.InventoryServices.CreateAsyncScope();
+        var confirmation = await reservations.ServiceProvider.GetRequiredService<ReservationDbContext>()
+            .OutboxMessages.SingleAsync(m => m.EventType == nameof(ReservationConfirmedV1), ct);
+        var seats = await inventory.ServiceProvider.GetRequiredService<InventoryDbContext>()
+            .OutboxMessages.SingleAsync(m => m.EventType == nameof(InventoryChangedV1), ct);
+        Assert.NotEqual(Span(confirmation.Payload), Span(seats.Payload));
+
+        ActivitySpanId Span(byte[] payload)
+        {
+            Assert.True(ActivityContext.TryParse(EventCodec.Decode(payload).TraceParent, null, out var context));
+            Assert.Equal(trace, context.TraceId);
+            Assert.NotEqual(parent, context.SpanId);
+            return context.SpanId;
+        }
+    }
 
     [Theory]
     [InlineData("before-send")]

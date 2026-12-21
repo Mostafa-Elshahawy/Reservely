@@ -55,6 +55,9 @@ public sealed class StubUpstream : IAsyncDisposable
     public string? GetLocationPath { get; set; }
 
     public bool AddWildcardCorsHeader { get; set; }
+    public string? TraceParent { get; private set; }
+    public string? Baggage { get; private set; }
+    public string? CorrelationContext { get; private set; }
 
     public static async Task<StubUpstream> StartAsync(CancellationToken cancellationToken)
     {
@@ -116,6 +119,9 @@ public sealed class StubUpstream : IAsyncDisposable
                 return;
             }
 
+            upstream.TraceParent = context.Request.Headers["traceparent"].ToString();
+            upstream.Baggage = context.Request.Headers["baggage"].ToString();
+            upstream.CorrelationContext = context.Request.Headers["Correlation-Context"].ToString();
             await context.Response.WriteAsJsonAsync(new UpstreamRequest(
                 context.Request.Method,
                 context.Request.Path.Value ?? string.Empty,
